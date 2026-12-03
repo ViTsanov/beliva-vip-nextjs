@@ -9,3 +9,7 @@ node_modules
 build
 dist
 .DS_Store
+
+# Готови размери на статичните снимки — правят се при build (scripts/build-static-images.mjs)
+/public/_v
+/src/generated

@@ -28,7 +28,14 @@ export default function ImageUpload({ label, value, onChange, folder = 'uploads'
       
       await uploadBytes(storageRef, blob);
       const url = await getDownloadURL(storageRef);
-      onChange(url);
+      // Готовите размери (src/lib/images/server.ts); ако не станат — оригиналът, както преди
+      const res = await fetch('/api/admin/image-variants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'ingest', url }),
+      }).catch(() => null);
+      const data = res?.ok ? await res.json().catch(() => null) : null;
+      onChange(data?.url || url);
     } catch (error) {
       console.error("Upload error:", error);
       alert("Грешка при качване.");

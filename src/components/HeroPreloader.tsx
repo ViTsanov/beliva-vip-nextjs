@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { markHydrated, preloadHeroPhoto } from '@/lib/heroPhoto';
 import { startNavigationProgress } from '@/components/NavigationProgress';
+import { canonicalVariantUrl } from '@/lib/images/variantUrl';
 
 // Тур или държава се отваря чак когато е готова цялата — снимката на героя е свалена и данните са дошли. Дотогава
 // посетителят остава на текущата страница и вижда златната лента (NavigationProgress), без скелет и без страница,
@@ -22,9 +23,9 @@ function photoOf(a: HTMLAnchorElement): string | null {
   if (!img) return null;
   const src = img.currentSrc || img.src;
   if (!src) return null;
-  const url = new URL(src, location.href);
-  // /_next/image?url=<оригинал>&w=… — ни трябва оригиналът
-  return url.pathname === '/_next/image' ? url.searchParams.get('url') : src;
+  // Картата показва по-малък размер (напр. …/640.webp), а героят иска най-големия — loader-ът избира размера сам,
+  // стига да му дадем основния адрес (…/<max>.webp). Виж src/lib/images/variantUrl.ts.
+  return canonicalVariantUrl(src);
 }
 
 export default function HeroPreloader() {

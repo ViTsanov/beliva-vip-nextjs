@@ -59,10 +59,7 @@ export default function TourSchema({ tour, reviews = [] }: { tour: ITour; review
       }
     }
   };
-
-  // aggregateRating/review — само ако има реални публикувани отзиви за ТОЧНО този тур. Google изрично
-  // забранява фалшиви/измислени рейтинги в structured data — ако няма отзиви, полетата просто
-  // отсъстват от схемата за този тур — не ги измисляме.
+  
   if (reviews.length > 0) {
     const avgRating = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
     schema.aggregateRating = {

@@ -13,36 +13,27 @@ const nextConfig: NextConfig = {
     '/blog/[id]/og.jpg': ['./public/hero/**/*', './public/beliva_logo.png', './public/og-default.*'],
   },
   images: {
-    // Firebase App Hosting изключва вградената оптимизация на снимки, ако това не е зададено изрично. Без него <Image>
-    // сервираше оригиналния файл (напр. 600 KB снимка за кръгче от 56px). https://firebase.google.com/docs/app-hosting/optimize-image-loading
-    unoptimized: false,
-    remotePatterns: [
-      { protocol: 'https', hostname: 'drive.google.com' },
-      { protocol: 'https', hostname: 'lh3.googleusercontent.com' },
-      { protocol: 'https', hostname: 'docs.google.com' },
-      { protocol: 'https', hostname: 'firebasestorage.googleapis.com' },
-      // Unsplash (tour cover images)
-      { protocol: 'https', hostname: 'images.unsplash.com' },
-      { protocol: 'https', hostname: 'plus.unsplash.com' },
-      // Common CDNs that may appear in tour images
-      { protocol: 'https', hostname: '*.cloudinary.com' },
-      { protocol: 'https', hostname: 'res.cloudinary.com' },
-      { protocol: 'https', hostname: 'cdn.pixabay.com' },
-      { protocol: 'https', hostname: 'i.ibb.co' },
-      { protocol: 'https', hostname: '**' },
-    ],
-    // Only WebP: AVIF encoding is several times slower on the server (sharp, 512MiB instance), so the
-    // first visitor of every image/size waited seconds for it to be generated. WebP is nearly as small.
-    formats: ['image/webp'],
-    // Keep optimized images cached for 31 days (default is much shorter). The Cache-Control header
-    // also lets the App Hosting CDN serve them from the edge instead of re-optimizing on each instance.
-    minimumCacheTTL: 2678400,
-    // All quality values used across the app
+    // Снимките се смаляват ПРЕДВАРИТЕЛНО, не при посещение: при качване в админа (src/lib/images/server.ts) и при
+    // build за тези в public/ (scripts/build-static-images.mjs). Loader-ът само избира готовия файл с нужната ширина.
+    // Преди Next ги правеше на сървъра (512 MB) при първото поискване — ~1–1.7 s на снимка, а кешът се губеше при всяко
+    // публикуване. Внимание: с custom loader /_next/image е изключен (404), затова loader-ът покрива всички снимки.
+    loader: 'custom',
+    loaderFile: './src/lib/imageLoader.ts',
+    // Ширините в srcset. Loader-ът закръгля нагоре до готовите (src/lib/images/variant-widths.json),
+    // затова те съвпадат с тях — така всеки ред в srcset е отделен файл.
+    deviceSizes: [640, 828, 1080, 1280, 1920, 2560],
+    imageSizes: [64, 128, 256, 384],
     qualities: [40, 70, 75],
-    // Allow larger images for hero/gallery quality
-    // 2560 — за големи/ретина екрани: оригиналите в библиотеката са до 2000px, а без тази стъпка те получаваха 1920
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2560],
-    imageSizes: [16, 32, 64, 96, 128, 256, 300, 384],
+  },
+  async headers() {
+    return [
+      {
+        // Готовите размери на статичните снимки — името на папката е отпечатък на съдържанието, така че файлът
+        // никога не се променя и може да се кешира за година (браузър + CDN на App Hosting).
+        source: '/_v/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+    ];
   },
 };
 

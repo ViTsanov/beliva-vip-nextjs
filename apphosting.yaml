@@ -17,6 +17,12 @@ env:
   - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
     value: "belivavip.firebasestorage.app"
     availability: [ BUILD, RUNTIME ]
+  # Публичният bucket с готовите размери на снимките (src/lib/images/server.ts). Отделен е от основния Storage
+  # bucket, защото е публичен на ниво Google Cloud — така снимките се сервират от CDN-а на Google
+  # (storage.googleapis.com) за десетки милисекунди. Не е тайна — адресите на снимките са публични.
+  - variable: IMAGE_BUCKET
+    value: "belivavip-images"
+    availability: [ RUNTIME ]
   - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
     value: "325544509262"
     availability: [ BUILD, RUNTIME ]

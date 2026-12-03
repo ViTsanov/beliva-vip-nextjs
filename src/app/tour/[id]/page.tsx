@@ -115,10 +115,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: { absolute: seoTitle },
     description,
     alternates: { canonical: canonicalUrl },
-    // Архивирани / чакащи / чернови турове остават достъпни по линк (напр. за клиенти), но не трябва да се показват
-    // в Google — с минали дати или непубликувано съдържание само биха влошили качеството на сайта в очите на търсачката.
     ...(tour.status !== 'public' && { robots: { index: false, follow: true } }),
-    // Снимката за превю — снимката на тура като JPEG 1200×630 (/tour/<id>/og.jpg); WebP-то от Storage Messenger не го показва
     ...shareMetadata({ path: `/tour/${slug}`, title: tour.title, description, image: tourShareImage(tour, slug), imageAlt: tour.title }),
   };
 }

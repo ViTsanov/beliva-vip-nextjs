@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import Script from 'next/script';
 import { GoogleAnalytics } from '@next/third-parties/google';
@@ -10,29 +10,38 @@ const META_PIXEL_ID = "1386237656096832";
 export const COOKIE_CONSENT_KEY = 'beliva_cookie_consent';
 export const COOKIE_CONSENT_EVENT = 'beliva-cookie-consent-changed';
 
+// Изборът за бисквитки живее извън React (в localStorage), затова го четем през useSyncExternalStore —
+// React сам взима стойността при рендер и се абонира за промените, без setState в useEffect
+// (правилото react-hooks/set-state-in-effect). На сървъра и при hydration стойността е false.
+function subscribeToConsent(onChange: () => void) {
+  window.addEventListener(COOKIE_CONSENT_EVENT, onChange); 
+  window.addEventListener('storage', onChange);            
+  return () => {
+    window.removeEventListener(COOKIE_CONSENT_EVENT, onChange);
+    window.removeEventListener('storage', onChange);
+  };
+}
+
+function getConsentSnapshot(): boolean {
+  try {
+    return localStorage.getItem(COOKIE_CONSENT_KEY) === 'all';
+  } catch {
+    return false; // напр. блокиран localStorage в private режим — без съгласие няма проследяване
+  }
+}
+
+const getServerConsentSnapshot = () => false;
+
 // Зарежда Google Analytics САМО ако потребителят реално е избрал "Приемам всички" в CookieConsent.
 // Преди тази промяна GA се зареждаше безусловно за всеки посетител, независимо от избора му —
 // в разрез с GDPR/ePrivacy изискването за предварително съгласие ПРЕДИ да се задават аналитични бисквитки,
 // и в директно противоречие с текста на самата ни Политика за поверителност.
 export default function ConditionalAnalytics() {
-  const [analyticsAllowed, setAnalyticsAllowed] = useState(false);
+  // Запазен избор от предишно посещение + промяна в реално време (клик на "Приемам всички" в банера),
+  // без нужда потребителят да презарежда страницата, за да заработи проследяването.
+  const analyticsAllowed = useSyncExternalStore(subscribeToConsent, getConsentSnapshot, getServerConsentSnapshot);
   const pathname = usePathname();
   const isFirstPathname = useRef(true);
-
-  useEffect(() => {
-    // При зареждане: проверяваме дали вече има запазен избор от предишно посещение
-    const consent = localStorage.getItem(COOKIE_CONSENT_KEY);
-    if (consent === 'all') setAnalyticsAllowed(true);
-
-    // Слушаме за промяна на избора В РЕАЛНО ВРЕМЕ (напр. клик на "Приемам всички" в банера) —
-    // без нужда потребителят да презарежда страницата, за да заработи проследяването.
-    const handleConsentChange = () => {
-      const updated = localStorage.getItem(COOKIE_CONSENT_KEY);
-      setAnalyticsAllowed(updated === 'all');
-    };
-    window.addEventListener(COOKIE_CONSENT_EVENT, handleConsentChange);
-    return () => window.removeEventListener(COOKIE_CONSENT_EVENT, handleConsentChange);
-  }, []);
 
   // При всяка SPA навигация (смяна на pathname) пращаме нов PageView към Meta Pixel —
   // без това ретаргетинг аудиториите ("всички посетили сайта") ще виждат само първата страница.

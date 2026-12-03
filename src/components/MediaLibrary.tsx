@@ -7,6 +7,31 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage
 import { collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, serverTimestamp, getDocs } from 'firebase/firestore';
 import { Upload, Trash2, Search, X, Check, Loader2, Link as LinkIcon, Image as ImageIcon } from 'lucide-react';
 import { convertToWebP } from '@/lib/utils/imageConverter';
+import imageLoader from '@/lib/imageLoader';
+import { isVariantUrl } from '@/lib/images/variantUrl';
+
+// Готовите размери на снимките (src/lib/images/server.ts) — една заявка за една снимка.
+async function callImageVariants<T = Record<string, unknown>>(body: Record<string, unknown>): Promise<T> {
+  const res = await fetch('/api/admin/image-variants', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Грешка ${res.status}`);
+  return data as T;
+}
+
+// Прави размерите на снимка по адрес. При неуспех (напр. линк, който не се сваля) връща null — тогава пазим
+// оригиналния адрес и сайтът показва снимката както преди, просто без смаляване.
+async function tryIngest(url: string): Promise<{ url: string; width: number; height: number } | null> {
+  try {
+    return await callImageVariants<{ url: string; width: number; height: number }>({ action: 'ingest', url });
+  } catch (e) {
+    console.warn('[MediaLibrary] Без размери за', url, e);
+    return null;
+  }
+}
 
 // Дефинираме глобалните обекти за Google Picker
 declare global {
@@ -36,40 +61,24 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
   // Състояния за Google Drive Picker
   const [pickerReady, setPickerReady] = useState(false);
 
-  // Масово преобработване на вече качени снимки, които са по-големи от нужното (от преди convertToWebP
-  // да почне да смалява при ново качване). Вика първия опит (canvas в браузъра) гръмна със CORS
-  // грешка — Firebase Storage download URL-ите не изпращат Access-Control-Allow-Origin по дефаулт.
-  // Сега викаме сървърния route (/api/admin/optimize-media), който чете чрез Admin SDK — напълно
-  // заобикаля проблема. Викаме на партиди, за да не рискуваме timeout на едно голямо извикване.
-  const [isOptimizing, setIsOptimizing] = useState(false);
-  const [optimizeStatus, setOptimizeStatus] = useState('');
-  const [optimizeResults, setOptimizeResults] = useState<{ processed: number; skipped: number; failed: number } | null>(null);
+  // „Генерирай размери“ — прави готовите размери за всички стари снимки, които сайтът ползва (турове, статии,
+  // настройки, библиотеката), и заменя адресите им в базата. Стъпки: 1) сървърът намира всички адреси без размери;
+  // 2) за всеки поотделно прави размерите (1–3 s); 3) накрая заменя старите адреси с новите навсякъде наведнъж.
+  const [isMigrating, setIsMigrating] = useState(false);
+  const [migrateStatus, setMigrateStatus] = useState('');
+  const [migrateResult, setMigrateResult] = useState<{ done: number; failed: string[]; updatedDocs: number } | null>(null);
 
-  // Следи кои конкретни снимки се оптимизират в даден момент — за да покажем spinner САМО върху
-  // тази конкретна картинка, не върху цялата библиотека като при масовото оптимизиране.
+  // Кои снимки от библиотеката се обработват в момента — spinner само върху тях
   const [optimizingIds, setOptimizingIds] = useState<Set<string>>(new Set());
 
-  const handleOptimizeSingleImage = async (img: any) => {
+  const handleVariantsForImage = async (img: any) => {
     setOptimizingIds(prev => new Set(prev).add(img.id));
     try {
-      const res = await fetch('/api/admin/optimize-media', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mediaId: img.id })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.error || 'Грешка при оптимизация.');
-      } else if (data.result === 'skipped') {
-        alert(`"${img.name}" вече е достатъчно малка — няма нужда от смаляване.`);
-      } else if (data.result === 'processed') {
-        alert(`"${img.name}" е смалена успешно!`);
-      } else {
-        alert(`Грешка при оптимизиране на "${img.name}": ${data.error || 'няма повече детайли от сървъра'}`);
-      }
+      const result = await callImageVariants<{ url: string }>({ action: 'ingest', url: img.url });
+      const { updatedDocs } = await callImageVariants<{ updatedDocs: number }>({ action: 'rewrite', mapping: { [img.url]: result.url } });
+      alert(`"${img.name}" е готова във всички размери. Обновени документи: ${updatedDocs}.`);
     } catch (e) {
-      console.error(e);
-      alert('Грешка при връзка със сървъра.');
+      alert(`Грешка при "${img.name}": ${e instanceof Error ? e.message : 'неизвестна'}`);
     } finally {
       setOptimizingIds(prev => {
         const next = new Set(prev);
@@ -79,48 +88,93 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
     }
   };
 
-  const handleOptimizeOldImages = async () => {
-    if (!confirm('Това ще прегледа всички директно качени снимки (не Drive/линк) и ще смали тези над 2000px. Може да отнеме няколко минути при много снимки. Продължаваме ли?')) return;
-    setIsOptimizing(true);
-    setOptimizeResults(null);
+  // По подразбиране — само снимките, които сайтът реално показва. Останалите в библиотеката получават размерите си
+  // в момента, в който някой ги избере за тур/статия (handleSelect) — не е нужно да чакаш за всичките ~500.
+  const [includeLibraryOnly, setIncludeLibraryOnly] = useState(false);
 
-    let totalProcessed = 0, totalSkipped = 0, totalFailed = 0;
-    let skipIds: string[] = [];
-    let round = 1;
+  const handleMigrateAll = async () => {
+    if (!confirm('Ще направя готови размери на снимките и ще обновя адресите им в туровете, статиите и настройките. Напредъкът се записва на всеки 25 снимки — ако затвориш страницата, следващото пускане продължава оттам. Продължаваме ли?')) return;
+    setIsMigrating(true);
+    setMigrateResult(null);
+    const failed: string[] = [];
+    let pending: Record<string, string> = {};
+    let done = 0;
+    let updatedDocs = 0;
+
+    // Записва натрупаните замени в базата — сайтът започва да ползва новите адреси веднага, не чак накрая
+    // Записите вървят едно след друго (верига), никога две наведнъж — иначе две замени в едно и също поле на тур
+    // можеха да се презапишат взаимно.
+    let chain: Promise<void> = Promise.resolve();
+    const flush = () => {
+      if (!Object.keys(pending).length) return chain;
+      const chunk = pending;
+      pending = {};
+      chain = chain.then(async () => {
+        updatedDocs += (await callImageVariants<{ updatedDocs: number }>({ action: 'rewrite', mapping: chunk })).updatedDocs;
+      });
+      return chain;
+    };
 
     try {
-      while (true) {
-        setOptimizeStatus(`Обработвам партида ${round}...`);
-        const res = await fetch('/api/admin/optimize-media', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ skipIds })
-        });
-        const data = await res.json();
+      setMigrateStatus('Търся снимките в базата…');
+      const { urls } = await callImageVariants<{ urls: { url: string; docs: number; used: boolean }[] }>({ action: 'scan' });
+      const queue = includeLibraryOnly ? urls : urls.filter(u => u.used);
+      const total = queue.length;
+      const started = Date.now();
+      let next = 0;
+      let processed = 0;
 
-        if (!res.ok) {
-          throw new Error(data.error || 'Грешка на сървъра');
+      // 4 снимки наведнъж — сървърът обработва всяка в отделна заявка, а повечето време е чакане на мрежата
+      const worker = async () => {
+        while (next < queue.length) {
+          const item = queue[next++];
+          const result = await tryIngest(item.url);
+          if (result) {
+            pending[item.url] = result.url;
+            done++;
+          } else {
+            failed.push(item.url);
+          }
+          processed++;
+          const perImage = (Date.now() - started) / processed;
+          const left = Math.ceil(((total - processed) * perImage) / 60000);
+          setMigrateStatus(`Снимка ${processed} от ${total}${processed < total ? ` · остават ~${left} мин.` : ''}`);
+          if (Object.keys(pending).length >= 25) await flush();
         }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, total) }, worker));
 
-        totalProcessed += data.processed;
-        totalSkipped += data.skipped;
-        totalFailed += data.failed;
-        skipIds = [...skipIds, ...data.processedIds];
-
-        setOptimizeStatus(`Партида ${round}: смалени ${totalProcessed}, остават ~${data.remaining}...`);
-
-        if (data.done) break;
-        round++;
-      }
-
-      setOptimizeStatus('');
-      setOptimizeResults({ processed: totalProcessed, skipped: totalSkipped, failed: totalFailed });
+      setMigrateStatus('Обновявам адресите в базата…');
+      await flush();
+      setMigrateResult({ done, failed, updatedDocs });
     } catch (e) {
-      console.error(e);
-      alert('Грешка при масовото оптимизиране.');
-      setOptimizeStatus('');
+      alert(`Грешка: ${e instanceof Error ? e.message : 'неизвестна'}. Готовото до момента е записано — пусни бутона пак, за да продължиш.`);
+      await flush().catch(() => undefined);
     } finally {
-      setIsOptimizing(false);
+      setMigrateStatus('');
+      setIsMigrating(false);
+    }
+  };
+
+  // Избор на снимка за тур/статия: ако още няма размери, ги правим сега (1–3 s), за да не влезе бавна снимка в сайта
+  const handleSelect = async (img: any) => {
+    if (!onSelect) return;
+    if (isVariantUrl(img.url)) return onSelect(img.url);
+    setOptimizingIds(prev => new Set(prev).add(img.id));
+    try {
+      const result = await tryIngest(img.url);
+      if (result) {
+        await callImageVariants({ action: 'rewrite', mapping: { [img.url]: result.url } }).catch(() => undefined);
+        onSelect(result.url);
+      } else {
+        onSelect(img.url);
+      }
+    } finally {
+      setOptimizingIds(prev => {
+        const next = new Set(prev);
+        next.delete(img.id);
+        return next;
+      });
     }
   };
 
@@ -181,6 +235,7 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
       let storagePath = 'external';
 
       if (uploadMode === 'file' && file) {
+          // Оригиналът (смален до 2000px) остава в Firebase Storage като архив; сайтът ползва готовите размери
           const { blob, fileName } = await convertToWebP(file);
           const storageRef = ref(storage, `library/${Date.now()}-${fileName}`);
           await uploadBytes(storageRef, blob);
@@ -191,10 +246,17 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
           finalUrl = externalUrl;
       }
 
+      // Готовите размери — веднага, за да е бърза снимката още за първия посетител
+      const variants = await tryIngest(finalUrl);
+      if (!variants && uploadMode === 'file') {
+        alert('Снимката е качена, но размерите не станаха. Натисни жълтия бутон върху нея, за да опиташ пак.');
+      }
+
       await addDoc(collection(db, "media"), {
         name: customName,
-        url: finalUrl,
+        url: variants?.url || finalUrl,
         path: storagePath,
+        ...(variants ? { sourceUrl: finalUrl, width: variants.width, height: variants.height } : {}),
         createdAt: serverTimestamp()
       });
 
@@ -253,9 +315,13 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
         // Магическият линк с коригиран синтаксис (добавен '$')
         const driveUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`;
 
+        // Ако файлът е споделен публично, сървърът може да го свали и да направи размерите; иначе остава линкът
+        const variants = await tryIngest(driveUrl);
+
         await addDoc(collection(db, "media"), {
           name: fileName, // Взимаме името директно от файла в Drive
-          url: driveUrl,
+          url: variants?.url || driveUrl,
+          ...(variants ? { sourceUrl: driveUrl, width: variants.width, height: variants.height } : {}),
           path: 'google_drive', // Специален път, за да не го търси Firebase Storage при триене
           driveId: fileId,
           createdAt: serverTimestamp()
@@ -305,6 +371,10 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
           const imgRef = ref(storage, path);
           await deleteObject(imgRef).catch(() => console.log("File missing in storage"));
       }
+      // Готовите размери (в публичния bucket) — само ако никоя екскурзия не ползва снимката
+      if (isVariantUrl(url) && usedByTours.length === 0) {
+          await callImageVariants({ action: 'delete', url }).catch(() => console.log("Variants not deleted"));
+      }
       await deleteDoc(doc(db, "media", id));
     } catch (err) {
       alert("Грешка при триене");
@@ -328,29 +398,49 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
         
         {/* ЛЯВА ЧАСТ: СПИСЪК СЪС СНИМКИ */}
         <div className="flex-grow p-6 overflow-y-auto bg-white">
-            {/* Масово преобработване на вече качени големи снимки (от преди convertToWebP да почне да смалява) */}
+            {/* Готови размери за старите снимки (виж handleMigrateAll) */}
             <div className="mb-6 bg-amber-50 border border-amber-200 rounded-2xl p-4">
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
-                  <p className="text-xs font-bold text-amber-800">Стари снимки могат да са по-големи от нужното и да забавят зареждането на сайта.</p>
-                  <p className="text-[10px] text-amber-600 mt-0.5">Смалява всички директно качени снимки над 2000px и обновява всички турове, които ги използват.</p>
+                  <p className="text-xs font-bold text-amber-800">Снимките без готови размери се зареждат бавно в сайта.</p>
+                  <p className="text-[10px] text-amber-600 mt-0.5">Прави всички размери (от телефон до голям екран) за снимките в туровете, статиите и настройките и обновява адресите им. Може да се спре и пусне пак — продължава оттам.</p>
                 </div>
                 <button
-                  onClick={handleOptimizeOldImages}
-                  disabled={isOptimizing}
+                  onClick={handleMigrateAll}
+                  disabled={isMigrating}
                   className="bg-amber-500 text-white px-5 py-3 rounded-xl font-bold uppercase text-[10px] tracking-widest hover:bg-amber-600 transition-all disabled:opacity-50 flex items-center gap-2 shrink-0"
                 >
-                  {isOptimizing ? <Loader2 size={14} className="animate-spin" /> : null}
-                  {isOptimizing ? 'Работи...' : 'Оптимизирай стари снимки'}
+                  {isMigrating ? <Loader2 size={14} className="animate-spin" /> : null}
+                  {isMigrating ? 'Работи...' : 'Генерирай размери'}
                 </button>
               </div>
-              {optimizeStatus && (
-                <p className="text-[11px] text-amber-700 mt-3 font-medium">{optimizeStatus}</p>
+              <label className="mt-3 flex items-center gap-2 text-[11px] text-amber-800 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeLibraryOnly}
+                  onChange={e => setIncludeLibraryOnly(e.target.checked)}
+                  disabled={isMigrating}
+                  className="accent-amber-500"
+                />
+                Включи и снимките, които са само в библиотеката (не се показват в сайта) — отнема повече време
+              </label>
+              {migrateStatus && (
+                <p className="text-[11px] text-amber-700 mt-3 font-medium">{migrateStatus}</p>
               )}
-              {optimizeResults && (
-                <p className="text-[11px] text-emerald-700 mt-3 font-bold">
-                  Готово! Смалени: {optimizeResults.processed} · Вече добри: {optimizeResults.skipped} · Грешки: {optimizeResults.failed}
-                </p>
+              {migrateResult && (
+                <div className="text-[11px] mt-3">
+                  <p className="text-emerald-700 font-bold">
+                    Готово! Снимки с размери: {migrateResult.done} · Обновени документи: {migrateResult.updatedDocs} · Без размери: {migrateResult.failed.length}
+                  </p>
+                  {migrateResult.failed.length > 0 && (
+                    <details className="mt-1 text-amber-700">
+                      <summary className="cursor-pointer">Кои не станаха (обикновено линкове от Drive, които не са публични)</summary>
+                      <ul className="mt-1 space-y-0.5 break-all">
+                        {migrateResult.failed.map(u => <li key={u}>{u}</li>)}
+                      </ul>
+                    </details>
+                  )}
+                </div>
               )}
             </div>
 
@@ -370,12 +460,15 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
                     <div key={img.id} className="group relative aspect-square bg-gray-100 rounded-xl overflow-hidden border hover:border-brand-gold transition-all">
                         {/* Използваме стандартен <img> таг, който заобикаля Next.js рестрикциите! */}
                         <img 
-                            src={img.url} 
+                            src={imageLoader({ src: img.url, width: 384 })} 
                             alt={img.name} 
                             className="w-full h-full object-cover" 
                             referrerPolicy="no-referrer" 
                         />
                         
+                        {!isVariantUrl(img.url) && (
+                            <div className="absolute bottom-2 left-2 bg-amber-500/90 text-white p-1 rounded-full text-[8px] px-2 backdrop-blur-sm" title="Тази снимка няма готови размери и се зарежда бавно">БЕЗ РАЗМЕРИ</div>
+                        )}
                         {img.path === 'external' && (
                             <div className="absolute top-2 left-2 bg-black/50 text-white p-1 rounded-full text-[8px] px-2 backdrop-blur-sm">LINK</div>
                         )}
@@ -387,16 +480,16 @@ export default function MediaLibrary({ onSelect, onClose }: MediaLibraryProps) {
                             <span className="text-xs font-bold mb-2 line-clamp-2">{img.name}</span>
                             <div className="flex gap-2">
                                 {onSelect && (
-                                    <button onClick={() => onSelect(img.url)} className="bg-brand-gold p-2 rounded-full hover:scale-110 text-brand-dark" title="Избери">
-                                        <Check size={16} />
+                                    <button onClick={() => handleSelect(img)} disabled={optimizingIds.has(img.id)} className="bg-brand-gold p-2 rounded-full hover:scale-110 text-brand-dark disabled:opacity-50" title="Избери">
+                                        {optimizingIds.has(img.id) ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
                                     </button>
                                 )}
-                                {img.path && img.path !== 'external' && img.path !== 'google_drive' && (
+                                {!isVariantUrl(img.url) && (
                                     <button
-                                        onClick={() => handleOptimizeSingleImage(img)}
+                                        onClick={() => handleVariantsForImage(img)}
                                         disabled={optimizingIds.has(img.id)}
                                         className="bg-amber-500 p-2 rounded-full hover:scale-110 disabled:opacity-50 disabled:hover:scale-100"
-                                        title="Оптимизирай тази снимка (смали, ако е над 2000px)"
+                                        title="Направи готовите размери на тази снимка"
                                     >
                                         {optimizingIds.has(img.id) ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}
                                     </button>
