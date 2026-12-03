@@ -2,22 +2,19 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Compass, Clock as ClockIcon, X, CheckCircle2, XCircle, Star, Send, Euro, Flame } from 'lucide-react';
+import { Compass, Clock as ClockIcon, CheckCircle2, Star, Send, Flame } from 'lucide-react';
 
 import { ITour, IPost } from "@/types";
 import TopDestinations from "@/components/TopDestinations";
 import ImageModal from '@/components/ImageModal';
-import { useBackToClose } from '@/lib/hooks/useBackToClose';
-import { useScrollLock } from '@/lib/hooks/useScrollLock';
 
 // Импортираме новите компоненти
 import TourHero from './tour/TourHero';
 import TourTabs from './tour/TourTabs';
 import TourSidebar from './tour/TourSidebar';
+import type { TourDetailKind } from './tour/TourDetailsDialogs';
 import SimilarTours from './tour/SimilarTours';
 import InquiryDialog from './inquiry/InquiryDialog';
-import { splitListText } from '@/lib/listItems';
 import { hasActivePromo } from '@/lib/promo';
 import { formatPrice } from '@/lib/formatPrice';
 
@@ -33,17 +30,10 @@ export default function TourClient({ tourData, relatedPostsData, id, similarTour
   const [isFavorite, setIsFavorite] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState<number | null>(null);
   const [showInquiryModal, setShowInquiryModal] = useState(false);
-  const [showInclusions, setShowInclusions] = useState(false);
-  const [showDocuments, setShowDocuments] = useState(false);
+  // Отвореният прозорец с детайли — „Какво включва“, „Допълнителни екскурзии“, „Полети“, „Документи“ (TourDetailsDialogs).
+  // Прозорецът сам затваря с Назад и заключва скрола.
+  const [openDetail, setOpenDetail] = useState<TourDetailKind | null>(null);
   const [showMobileBar, setShowMobileBar] = useState(false);
-
-  // Бутонът Назад затваря модалите "Пакетни услуги" и "Документи", вместо да връща страницата
-  useBackToClose(showInclusions, () => setShowInclusions(false));
-  useBackToClose(showDocuments, () => setShowDocuments(false));
-
-  // Докато е отворен някой от модалите („Какво включва“, „Необходими документи“, „Запитване“), страницата отзад не се скролва
-  // Запитването (InquiryDialog) само заключва скрола — тук не го повтаряме, за да не се застъпят двете заключвания.
-  useScrollLock(showInclusions || showDocuments);
 
   // Show sticky bar after user scrolls past hero (~300px)
   useEffect(() => {
@@ -87,7 +77,6 @@ export default function TourClient({ tourData, relatedPostsData, id, similarTour
   }, [tourData, id]);
 
   // Отделни точки за „Включва / Не включва“ — общото правило за делене е в src/lib/listItems.ts.
-  const getListItems = (data?: string | string[]): string[] => splitListText(data);
 
   const toggleFavorite = () => {
     const stored = localStorage.getItem('beliva_favorites');
@@ -162,6 +151,10 @@ export default function TourClient({ tourData, relatedPostsData, id, similarTour
                 galleryImages={galleryImages} 
                 galleryCaptions={gallery.map(g => g.caption)}
                 onImageClick={setSelectedImageIndex}
+                openDetail={openDetail}
+                onOpenDetail={setOpenDetail}
+                onCloseDetail={() => setOpenDetail(null)}
+                onOpenInquiry={() => setShowInquiryModal(true)}
             />
           </div>
 
@@ -171,8 +164,7 @@ export default function TourClient({ tourData, relatedPostsData, id, similarTour
                   tour={tourData} 
                   relatedPosts={relatedPostsData} 
                   onOpenInquiry={() => setShowInquiryModal(true)} 
-                  onOpenInclusions={() => setShowInclusions(true)}
-                  onOpenDocuments={() => setShowDocuments(true)}
+                  onOpenDetail={setOpenDetail}
                 />
             </div>
           </div>
@@ -187,73 +179,12 @@ export default function TourClient({ tourData, relatedPostsData, id, similarTour
       {/* Същата форма като в менюто и на „Контакти“ (имейлът е задължителен, две стъпки), с този тур избран */}
       <InquiryDialog open={showInquiryModal} onClose={() => setShowInquiryModal(false)} defaultTourSlug={tourData.id} source="tour_page" />
 
-      {/* 2. Inclusion Modal */}
-      <AnimatePresence>
-      {showInclusions && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }} className="bg-white w-full max-w-2xl rounded-[2.5rem] p-8 md:p-12 relative shadow-2xl flex flex-col max-h-[90vh]">
-            {/* Бутон за затваряне — винаги видим, вне от скролващата се зона */}
-            <button onClick={() => setShowInclusions(false)} className="absolute top-6 right-6 z-10 p-2 bg-gray-100 rounded-full hover:bg-brand-dark hover:text-white active:scale-90 transition-all shrink-0"><X size={20} /></button>
-            <h2 className="text-3xl font-serif italic mb-8 text-brand-dark text-center shrink-0 pr-8">Пакетни услуги</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 overflow-y-auto">
-              <div className="bg-emerald-50/50 p-6 rounded-3xl border border-emerald-100">
-                <h4 className="flex items-center gap-2 text-emerald-800 font-black uppercase text-[10px] tracking-widest mb-6 border-b border-emerald-200 pb-2"><CheckCircle2 size={16} /> Включва</h4>
-                <ul className="space-y-3">{getListItems(tourData.included).map((item, i) => (<li key={i} className="text-sm text-gray-700 flex items-start gap-2"><span className="text-emerald-500 font-bold">✓</span> {item}</li>))}</ul>
-              </div>
-              <div className="bg-rose-50/50 p-6 rounded-3xl border border-rose-100">
-                <h4 className="flex items-center gap-2 text-rose-800 font-black uppercase text-[10px] tracking-widest mb-6 border-b border-rose-200 pb-2"><XCircle size={16} /> Не включва</h4>
-                <ul className="space-y-3">{getListItems(tourData.notIncluded || tourData.excluded).map((item, i) => (<li key={i} className="text-sm text-gray-700 flex items-start gap-2"><span className="text-rose-400 font-bold">✕</span> {item}</li>))}</ul>
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
-
-      {/* 3. Documents Modal */}
-      <AnimatePresence>
-      {showDocuments && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md text-left">
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }} className="bg-white w-full max-w-2xl rounded-[2.5rem] p-8 md:p-12 relative shadow-2xl flex flex-col max-h-[90vh]">
-            
-            {/* Бутон за затваряне (Винаги видим) */}
-            <button 
-              onClick={() => setShowDocuments(false)} 
-              className="absolute top-6 right-6 z-10 p-2 bg-gray-100 rounded-full hover:bg-brand-dark hover:text-white active:scale-90 transition-all shrink-0"
-            >
-              <X size={20} />
-            </button>
-      
-            {/* Заглавие (Не се свива) */}
-            <h2 className="text-3xl font-serif italic mb-6 text-brand-dark text-center shrink-0 pr-8">
-              Необходими документи
-            </h2>
-      
-            {/* Съдържание със СКРОЛ (Тук се случва магията) */}
-            <div className="bg-gray-50 p-6 md:p-8 rounded-3xl border border-gray-100 overflow-y-auto">
-              <ul className="space-y-4">
-                {getListItems(tourData.documents).map((item, i) => (
-                  <li key={i} className="text-sm text-gray-700 flex items-start gap-4">
-                    <div className="w-6 h-6 bg-brand-gold/20 text-brand-dark rounded-full flex items-center justify-center shrink-0 font-bold text-xs">
-                      {i + 1}
-                    </div>
-                    <span className="leading-relaxed">{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-              
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
-        
       <style jsx global>{`.inquiry-input { width: 100%; padding: 1rem 1.2rem; background: #f3f4f6; border: 2px solid transparent; border-radius: 1rem; outline: none; font-size: 0.95rem; transition: 0.3s; font-weight: 500; color: #1f2937; } .inquiry-input:focus { border-color: #c5a35d; background: #fff; box-shadow: 0 4px 20px rgba(197, 163, 93, 0.1); } .inquiry-input::placeholder { color: #9ca3af; }`}</style>
 
       {/* ── STICKY MOBILE CTA BAR ── hidden on lg+ (sidebar handles desktop) */}
       <div
         className={`lg:hidden fixed bottom-0 left-0 right-0 z-[90] transition-all duration-500 ${
-          showMobileBar && !showInquiryModal && !showInclusions && !showDocuments
+          showMobileBar && !showInquiryModal && !openDetail
             ? 'translate-y-0 opacity-100'
             : 'translate-y-full opacity-0 pointer-events-none'
         }`}

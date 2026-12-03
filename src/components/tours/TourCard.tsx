@@ -5,11 +5,12 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRevealOnce, revealVars } from '@/components/ui/Reveal';
 import { ITour } from '@/types';
-import { Heart, Users, X, MapPin, Calendar, ArrowRight, AlertTriangle } from 'lucide-react';
+import { Heart, Users, X, MapPin, Calendar, ArrowRight, AlertTriangle, Clock } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import { formatPrice } from '@/lib/formatPrice';
 import { hasActivePromo } from '@/lib/promo';
 import { isOperatorHotlink } from '@/lib/operatorImageDomains';
+import { tourDurationLabel } from '@/lib/tourDuration';
 
 interface TourCardProps {
   tour: ITour;
@@ -93,11 +94,12 @@ export default function TourCard({ tour, isFav, toggleFavorite, isLedByPoli, pri
   const isTurkeyVacation = tour.categories?.includes('Почивка в Турция');
   const tourHref = `/tour/${tour.slug || tour.tourId || tour.id}`;
   const countryDisplay = Array.isArray(tour.country) ? tour.country.join(', ') : tour.country;
+  const durationLabel = tourDurationLabel(tour);
 
   // Рамка: водените от Поли — златна; промоциите — червеникава; останалите — тънка сива.
   // Рамката измества снимката надолу с дебелината си, затова и отрезите (--seam) се местят с толкова.
   const frameClass = isLedByPoli
-    ? 'border-2 border-brand-gold [--seam:calc(18rem+2px)]'
+    ? 'border-2 border-[#c9a24a] [--seam:calc(18rem+2px)]'
     : isPromoActive
       ? 'border-2 border-red-500/40 [--seam:calc(18rem+2px)]'
       : 'border border-slate-200 [--seam:calc(18rem+1px)]';
@@ -115,12 +117,16 @@ export default function TourCard({ tour, isFav, toggleFavorite, isLedByPoli, pri
     {/* Сянката е отделен слой зад картата (box-shadow би се изрязал от маската с отрезите) */}
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 rounded-3xl shadow-[0_10px_24px_-12px_rgba(15,23,42,0.28)] transition-shadow duration-300 group-hover/card:shadow-[0_18px_34px_-12px_rgba(15,23,42,0.4)]"
+      className={`pointer-events-none absolute inset-0 rounded-3xl transition-shadow duration-300 ${isLedByPoli
+        ? 'shadow-[0_12px_28px_-12px_rgba(166,124,30,0.55)] group-hover/card:shadow-[0_20px_40px_-12px_rgba(166,124,30,0.7)]'
+        : 'shadow-[0_10px_24px_-12px_rgba(15,23,42,0.28)] group-hover/card:shadow-[0_18px_34px_-12px_rgba(15,23,42,0.4)]'}`}
     />
     {/* <article> instead of <Link> fixes the invalid nested <button>-inside-<a> pattern.
         An absolute <Link> covers the card for pointer/keyboard nav; the fav button sits above it at z-20. */}
     <article
-      className={`ticket-cut group relative flex h-full flex-col overflow-hidden rounded-3xl bg-white ${frameClass}`}
+      // Водените от Поли — златен фон в няколко преливащи се нюанса (.poli-card в globals.css) с отблясък, който
+      // минава през картата; останалите — бели
+      className={`ticket-cut group relative flex h-full flex-col overflow-hidden rounded-3xl ${isLedByPoli ? 'poli-card' : 'bg-white'} ${frameClass}`}
     >
       <Link
         href={tourHref}
@@ -252,21 +258,32 @@ export default function TourCard({ tour, isFav, toggleFavorite, isLedByPoli, pri
       </div>
 
       {/* Перфорацията на шева — между двата отреза */}
-      <div aria-hidden="true" className="mx-6 border-t-2 border-dashed border-slate-300" />
+      <div aria-hidden="true" className={`mx-6 border-t-2 border-dashed ${isLedByPoli ? 'border-brand-dark/25' : 'border-slate-300'}`} />
 
-      <div className="flex grow flex-col px-6 pb-6 pt-5">
-        <div className="mb-2 flex items-center gap-1.5 text-brand-goldDeep">
-          <MapPin size={14} className="shrink-0" aria-hidden="true" />
-          <span className="text-[13px] font-bold leading-snug tracking-[0.02em]">
-            {countryDisplay}
+      <div className="relative flex grow flex-col px-6 pb-6 pt-5">
+        {/* Отблясъкът по златния фон — под текста, само при водените от Поли */}
+        {isLedByPoli && <span aria-hidden="true" className="poli-shine" style={{ animationDelay: `${(column % 3) * 0.9}s` }} />}
+        {/* Държава и продължителност на един ред — продължителността е от първите неща, по които се избира тур */}
+        <div className="relative mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <span className={`flex min-w-0 items-center gap-1.5 ${isLedByPoli ? 'text-brand-dark' : 'text-brand-goldDeep'}`}>
+            <MapPin size={14} className="shrink-0" aria-hidden="true" />
+            <span className="text-[13px] font-bold leading-snug tracking-[0.02em]">
+              {countryDisplay}
+            </span>
           </span>
+          {durationLabel && (
+            <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-bold text-brand-dark ${isLedByPoli ? 'bg-white/60 ring-1 ring-brand-dark/10' : 'bg-brand-mist'}`}>
+              <Clock size={13} className="shrink-0" aria-hidden="true" />
+              <span><span className="sr-only">Продължителност: </span>{durationLabel}</span>
+            </span>
+          )}
         </div>
-        <h3 className="mb-5 font-serif text-[22px] font-bold leading-tight text-brand-dark transition-colors group-hover:text-brand-goldDeep">
+        <h3 className={`relative mb-5 font-serif text-[22px] font-bold leading-tight text-brand-dark transition-colors ${isLedByPoli ? '' : 'group-hover:text-brand-goldDeep'}`}>
           {tour.title}
         </h3>
-        <div className="mt-auto flex items-end justify-between gap-4">
+        <div className="relative mt-auto flex items-end justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+            <div className={`flex items-center gap-1.5 text-xs font-semibold ${isLedByPoli ? 'text-brand-dark/75' : 'text-slate-500'}`}>
               <Calendar size={14} className="shrink-0" aria-hidden="true" />
               <span>Дати на отпътуване</span>
             </div>
@@ -274,35 +291,35 @@ export default function TourCard({ tour, isFav, toggleFavorite, isLedByPoli, pri
             {tour.datePrices && Object.keys(tour.datePrices).length > 0 ? (
               <div className="flex flex-col">
                 {allDatesISO.slice(0, 4).map((isoDate) => (
-                  <div key={isoDate} className="flex items-center justify-between gap-3 border-b border-slate-100 py-1 last:border-0">
+                  <div key={isoDate} className={`flex items-center justify-between gap-3 border-b py-1 last:border-0 ${isLedByPoli ? 'border-brand-dark/10' : 'border-slate-100'}`}>
                     <time dateTime={isoDate} className="text-[14px] font-semibold tabular-nums text-brand-dark">
                       {formatISOtoDisplay(isoDate)}
                     </time>
                     {tour.datePrices?.[isoDate] && (
-                      <span className="rounded-md bg-brand-gold/15 px-2 py-0.5 text-[12px] font-bold text-brand-goldDeep">
+                      <span className={`rounded-md px-2 py-0.5 text-[12px] font-bold ${isLedByPoli ? 'bg-white/60 text-brand-dark' : 'bg-brand-gold/15 text-brand-goldDeep'}`}>
                         {formatPrice(tour.datePrices[isoDate])}
                       </span>
                     )}
                   </div>
                 ))}
                 {allDatesISO.length > 4 && (
-                  <span className="mt-1 text-[12px] font-semibold text-slate-500">+{allDatesISO.length - 4} още</span>
+                  <span className={`mt-1 text-[12px] font-semibold ${isLedByPoli ? 'text-brand-dark/75' : 'text-slate-500'}`}>+{allDatesISO.length - 4} още</span>
                 )}
               </div>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {allDatesISO.slice(0, 3).map((isoDate, idx) => (
-                  <time key={idx} dateTime={isoDate} className="rounded-md bg-brand-mist px-2 py-1 text-[14px] font-semibold tabular-nums text-brand-dark">
+                  <time key={idx} dateTime={isoDate} className={`rounded-md px-2 py-1 text-[14px] font-semibold tabular-nums text-brand-dark ${isLedByPoli ? 'bg-white/60 ring-1 ring-brand-dark/10' : 'bg-brand-mist'}`}>
                     {formatISOtoDisplay(isoDate)}
                   </time>
                 ))}
                 {allDatesISO.length > 3 && (
-                  <span className="self-center text-[12px] font-semibold text-slate-500">+{allDatesISO.length - 3}</span>
+                  <span className={`self-center text-[12px] font-semibold ${isLedByPoli ? 'text-brand-dark/75' : 'text-slate-500'}`}>+{allDatesISO.length - 3}</span>
                 )}
               </div>
             )}
           </div>
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${isLedByPoli ? 'bg-brand-gold/35 text-brand-dark group-hover:bg-brand-gold' : 'bg-brand-mist text-brand-dark group-hover:bg-brand-dark group-hover:text-white'}`}>
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ${isLedByPoli ? 'bg-brand-dark text-brand-gold group-hover:bg-white group-hover:text-brand-dark' : 'bg-brand-mist text-brand-dark group-hover:bg-brand-dark group-hover:text-white'}`}>
             <ArrowRight size={18} aria-hidden="true" />
           </div>
         </div>

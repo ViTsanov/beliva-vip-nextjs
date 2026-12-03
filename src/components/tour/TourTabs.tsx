@@ -4,12 +4,13 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ITour } from "@/types";
-import { ArrowRight, Calendar, Clock, Globe, Euro, CalendarDays, ChevronDown, ChevronUp, Image as ImageIcon, ChevronLeft, ChevronRight, Plane, Star } from 'lucide-react';
+import { ArrowRight, Calendar, Clock, Globe, Euro, CalendarDays, ChevronDown, ChevronUp, Image as ImageIcon, ChevronLeft, ChevronRight, Star } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatPrice } from '@/lib/formatPrice';
 import { BLUR_PLACEHOLDER } from '@/lib/blurPlaceholder';
 import { preloadLightboxPhoto } from '@/lib/lightboxPhoto';
-import { normalizeExtras, splitByExtras, stripExtraMarkers, markedExtraIds, extrasForDay, advanceExtrasTotal, formatEuro, paymentLabel } from '@/lib/tourExtras';
+import { normalizeExtras, splitByExtras, stripExtraMarkers, markedExtraIds, extrasForDay } from '@/lib/tourExtras';
+import TourDetailsDialogs, { TourDetailLinks, getTourDetails, type TourDetailKind } from './TourDetailsDialogs';
 import ExtraStar from './ExtraStar';
 import { hasActivePromo } from '@/lib/promo';
 
@@ -18,9 +19,15 @@ interface TourTabsProps {
   galleryImages: string[];
   galleryCaptions?: string[];
   onImageClick: (index: number) => void;
+  /** Кой прозорец с детайли е отворен („Какво включва“, „Допълнителни екскурзии“…) — състоянието е в TourClient,
+   *  защото го отваря и блокът „Резервирайте сега“ */
+  openDetail: TourDetailKind | null;
+  onOpenDetail: (kind: TourDetailKind) => void;
+  onCloseDetail: () => void;
+  onOpenInquiry: () => void;
 }
 
-export default function TourTabs({ tour, galleryImages, galleryCaptions, onImageClick }: TourTabsProps) {
+export default function TourTabs({ tour, galleryImages, galleryCaptions, onImageClick, openDetail, onOpenDetail, onCloseDetail, onOpenInquiry }: TourTabsProps) {
   const [isDescExpanded, setIsDescExpanded] = useState(false);
   const [isGalleryExpanded, setIsGalleryExpanded] = useState(false);
   const [isInfoExpanded, setIsInfoExpanded] = useState(false);
@@ -98,7 +105,7 @@ export default function TourTabs({ tour, galleryImages, galleryCaptions, onImage
   const hasMultipleDates = allDatesISO.length > 1;
   const programData = tour.itinerary || tour.program || [];
   const extras = normalizeExtras(tour.extras);
-  const extrasTotal = advanceExtrasTotal(extras);
+  const details = getTourDetails(tour);
   const isPromoActive = hasActivePromo(tour);
 
   const goToDay = (index: number) => {
@@ -142,6 +149,13 @@ export default function TourTabs({ tour, galleryImages, galleryCaptions, onImage
     const el = pillsScrollerRef.current;
     if (!el) return;
     el.scrollBy({ left: dir * el.clientWidth * 0.7, behavior: 'smooth' });
+  };
+
+  // „Виж деня в програмата“ от прозореца с допълнителните екскурзии. Изчакваме прозорецът да се затвори и
+  // страницата да се върне на мястото си (useScrollLock), иначе двете превъртания се бият.
+  const goToProgramDay = (day: number) => {
+    const index = programData.findIndex((d: any, i: number) => (d.day || i + 1) === day);
+    if (index >= 0) setTimeout(() => goToDay(index), 60);
   };
 
   const goNext = () => { if (activeDay < programData.length - 1) goToDay(activeDay + 1); };
@@ -190,6 +204,15 @@ export default function TourTabs({ tour, galleryImages, galleryCaptions, onImage
           )}
         </div>
       </div>
+
+      {/* ─── ДЕТАЙЛИ ЗА ПЪТУВАНЕТО ─── само на телефон и таблет: на десктоп същите бутони са в залепения отстрани
+          блок „Резервирайте сега“ (TourSidebar), а тук той е чак в края на страницата */}
+      {details.length > 0 && (
+        <section aria-labelledby="tour-details-title" className="lg:hidden">
+          <h2 id="tour-details-title" className="mb-3 pl-1 text-[11px] font-black uppercase tracking-[0.2em] text-slate-500">Детайли за пътуването</h2>
+          <TourDetailLinks items={details} onOpen={onOpenDetail} variant="light" />
+        </section>
+      )}
 
       {/* ─── MULTIPLE DATES ─── */}
       {hasMultipleDates && (
@@ -309,12 +332,26 @@ export default function TourTabs({ tour, galleryImages, galleryCaptions, onImage
         <div ref={programRef} className="rounded-[2.5rem] overflow-hidden border border-gray-100 shadow-xl bg-white">
 
           {/* Section header */}
-          <div className="px-4 sm:px-8 md:px-12 pt-9 pb-7 border-b border-gray-100 bg-gradient-to-r from-white to-[#fffdf8]">
-            <span className="text-brand-gold text-[10px] font-black uppercase tracking-[0.35em] block mb-1">Ден по ден</span>
-            <h2 className="text-3xl md:text-4xl font-serif italic text-brand-dark leading-none">
-              Програма
-              <span className="text-gray-300 font-normal text-2xl ml-3">· {programData.length} {programData.length === 1 ? 'ден' : 'дни'}</span>
-            </h2>
+          <div className="px-4 sm:px-8 md:px-12 pt-9 pb-7 border-b border-gray-100 bg-gradient-to-r from-white to-[#fffdf8] flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div>
+              <span className="text-brand-gold text-[10px] font-black uppercase tracking-[0.35em] block mb-1">Ден по ден</span>
+              <h2 className="text-3xl md:text-4xl font-serif italic text-brand-dark leading-none">
+                Програма
+                <span className="text-gray-300 font-normal text-2xl ml-3">· {programData.length} {programData.length === 1 ? 'ден' : 'дни'}</span>
+              </h2>
+            </div>
+            {/* Всички екскурзии по желание на едно място — звездичките в текста показват само по една */}
+            {extras.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenDetail('extras')}
+                className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-gold/40 bg-white px-4 text-[13px] font-bold text-brand-dark shadow-sm transition-colors hover:border-brand-gold hover:bg-brand-gold/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-gold"
+              >
+                <Star size={15} aria-hidden="true" className="fill-brand-gold text-brand-goldDeep" />
+                Допълнителни екскурзии
+                <span className="rounded-full bg-brand-gold/20 px-2 py-0.5 text-[11px] font-black text-brand-goldDeep">{extras.length}</span>
+              </button>
+            )}
           </div>
 
           {/* Day pills selector */}
@@ -482,55 +519,6 @@ export default function TourTabs({ tour, galleryImages, galleryCaptions, onImage
         </div>
       )}
 
-      {/* ─── ДОПЪЛНИТЕЛНИ ЕКСКУРЗИИ ─── (поле extras: при 2МКО от Word файла, редактира се в админ панела) */}
-      {extras.length > 0 && (
-        <div className="bg-white p-6 sm:p-8 md:p-10 rounded-[3rem] shadow-xl border border-gray-100">
-          <h2 className="text-3xl md:text-4xl font-serif italic mb-3 text-brand-dark pl-4 border-l-4 border-brand-gold">Допълнителни екскурзии</h2>
-          <p className="text-[15px] text-gray-500 mb-6 pl-5">
-            По желание, срещу допълнително заплащане. В програмата са отбелязани със звездичка
-            <Star size={15} className="inline-block mx-1 -mt-1 fill-brand-gold text-brand-goldDeep" aria-hidden="true" />.
-          </p>
-          <ul className="divide-y divide-gray-100">
-            {extras.map(e => (
-              <li key={e.id} className="py-4 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-6">
-                <div className="flex-1 min-w-0">
-                  <p className="text-[16px] font-bold text-brand-dark">
-                    {e.day ? <span className="mr-2 inline-block rounded-full bg-brand-cream px-2.5 py-0.5 text-[12px] font-black text-brand-goldDeep align-[0.1em]">Ден {e.day}</span> : null}
-                    {e.name}
-                  </p>
-                  {e.info && <p className="mt-1 text-[15px] leading-relaxed text-gray-600">{e.info}</p>}
-                </div>
-                <div className="sm:text-right shrink-0">
-                  <p className="text-[17px] font-black text-brand-goldDeep">{e.price || 'по запитване'}</p>
-                  <p className="text-[12px] text-gray-500">{paymentLabel(e.payment)}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {extrasTotal !== null && (
-            <p className="mt-4 pt-4 border-t border-gray-100 text-[15px] text-gray-600 flex justify-between gap-4">
-              <span>Всички, които се заявяват предварително</span>
-              <strong className="text-brand-dark">{formatEuro(extrasTotal)}</strong>
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* ─── ПОЛЕТНА ИНФОРМАЦИЯ ─── (поле flightInfo: по един полет на ред, от скрейпъра или ръчно от админ панела) */}
-      {tour.flightInfo?.trim() && (
-        <div className="bg-white p-8 md:p-10 rounded-[3rem] shadow-xl border border-gray-100">
-          <h2 className="text-3xl md:text-4xl font-serif italic mb-6 text-brand-dark pl-4 border-l-4 border-brand-gold">Полетна информация</h2>
-          <ul className="space-y-3">
-            {tour.flightInfo.split('\n').map(line => line.trim()).filter(Boolean).map((line, i) => (
-              <li key={i} className="flex gap-3 text-[15px] leading-relaxed text-gray-600">
-                <Plane size={16} className="mt-1 shrink-0 text-brand-goldDeep" aria-hidden="true" />
-                <span>{line}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
       {/* ─── ДОПЪЛНИТЕЛНА ИНФОРМАЦИЯ ─── */}
       {tour.generalInfo && (
         <div ref={infoRef} className="bg-white p-8 md:p-10 rounded-[3rem] shadow-xl border border-gray-100 relative">
@@ -587,6 +575,9 @@ export default function TourTabs({ tour, galleryImages, galleryCaptions, onImage
           )}
         </div>
       )}
+
+      {/* „Какво включва“, „Допълнителни екскурзии“, „Полети“, „Документи“ — по един прозорец (TourDetailsDialogs) */}
+      <TourDetailsDialogs tour={tour} open={openDetail} onClose={onCloseDetail} onOpenInquiry={onOpenInquiry} onGoToDay={goToProgramDay} />
 
     </div>
   );

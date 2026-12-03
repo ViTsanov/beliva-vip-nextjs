@@ -30,7 +30,18 @@ export async function fetchAllMedia(): Promise<{ name?: string; url?: string }[]
 // pattern, който автоматизацията ползва за hero снимките на туровете — тук е за снимката на цялата
 // държава (destinations страници, „Дестинации за всеки вкус“), вместо снимка на случаен тур.
 // Името може да е и с друго изписване на държавата („Доминикана hero“ → Доминиканска република).
+// Ръчно избрани снимки за държави, при които „<Държава> hero“ от Media Library не е подходяща (стояха Rainbow
+// Mountain за Чили и т.н.). Печелят пред Media Library навсякъде: атласа, страницата на държавата, началната.
+// Снимките са от нашия bucket (вече с готови размери). За да управляваш държавата пак от админа — махни реда.
+const COUNTRY_HERO_OVERRIDES: Record<string, string> = {
+  'Мексико': 'https://storage.googleapis.com/belivavip-images/i/d9844e39af962337-2000/2000.webp', // Чичен Ица
+  'Бразилия': 'https://storage.googleapis.com/belivavip-images/i/79bb9fa125c846f1-2000/2000.webp', // Исус Христос Спасителя, Рио
+  'Чили': 'https://storage.googleapis.com/belivavip-images/i/95418238c7a560b4-2000/2000.webp', // Сантяго
+};
+
 export function findCountryHeroImage(allMedia: { name?: string; url?: string }[], country: string): string | null {
+  const override = COUNTRY_HERO_OVERRIDES[country] ?? COUNTRY_HERO_OVERRIDES[canonicalCountry(country)];
+  if (override) return override;
   const countryLower = country.toLowerCase();
   const target = canonicalCountry(country);
   const match = allMedia.find(m => {

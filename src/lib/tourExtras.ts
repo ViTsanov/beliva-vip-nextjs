@@ -96,3 +96,33 @@ export function formatEuro(value: number) {
 
 export const paymentLabel = (payment: ITourExtra['payment']) =>
   payment === 'onsite' ? 'плаща се на място' : 'заявява се предварително';
+
+export type PriceTier = { amount: string; note?: string };
+
+/**
+ * Цената на части, за да не е един дълъг ред:
+ *   „47 € (при група от 15 души и повече), 53 € (при група от 10 до 14 души)“ → [{47 €, при група…}, {53 €, …}]
+ *   „40 сол (около $12)“ → [{40 сол, около $12}];  „32 €“ → [{32 €}]
+ * Разделя само при запетая, след която идва число (запетаите вътре в скобите не са такива).
+ */
+export function splitPriceTiers(price: string): PriceTier[] {
+  const text = price.trim();
+  if (!text) return [];
+  return text.split(/,\s*(?=\d)/).map(part => {
+    const m = part.trim().match(/^(.*?)\s*\((.+)\)\s*$/);
+    return m && m[1] ? { amount: m[1].trim(), note: m[2].trim() } : { amount: part.trim() };
+  });
+}
+
+/**
+ * Кратката цена за малки места (балончето в програмата): една цена — както е; няколко в евро — „от 47 €“;
+ * иначе null (тогава пълната цена е в прозореца „Допълнителни екскурзии“).
+ */
+export function shortPrice(price: string): string | null {
+  const tiers = splitPriceTiers(price);
+  if (tiers.length === 0) return null;
+  if (tiers.length === 1) return tiers[0].amount;
+  const values = tiers.map(t => euroAmount(t.amount));
+  if (values.some(v => v === null)) return null;
+  return `от ${formatEuro(Math.min(...(values as number[])))}`;
+}

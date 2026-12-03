@@ -81,8 +81,8 @@ export default function Navbar() {
   // Бутонът Назад на телефона затваря отвореното меню, вместо да сменя страницата
   useBackToClose(isOpen, () => setIsOpen(false));
 
-  // Прозрачно меню над снимка на цял екран: началната страница и страниците на държави (/destinations/<държава>).
-  const overHero = pathname === '/' || /^\/destinations\/[^/]+\/?$/.test(pathname || '');
+  // Прозрачно меню над тъмния герой: началната, /destinations (атласът) и страницата на всяка държава
+  const overHero = pathname === '/' || /^\/destinations(\/[^/]+)?\/?$/.test(pathname || '');
 
   // Lock body scroll on iOS Safari (overflow:hidden alone doesn't prevent rubber-band scroll behind fixed overlay)
   useEffect(() => {

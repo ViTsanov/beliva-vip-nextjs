@@ -396,6 +396,73 @@ html[data-dialog-open] [data-floating-button] { visibility: hidden; }
   mask-composite: intersect;
 }
 
+/* Картите на екскурзиите, водени от Поли (TourCard): златен фон в няколко преливащи се нюанса — от светло шампанско
+   към наситено злато — със светло петно горе вляво като отражение. Текстът е тъмносин (контраст ≥ 9:1 навсякъде).
+   .poli-shine е отблясък, който минава през долната част на картата на всеки ~7 s (само transform — не натоварва
+   прерисуването); при „намалено движение“ стои скрит. */
+.poli-card {
+  background:
+    radial-gradient(120% 70% at 0% 100%, rgba(255, 255, 255, 0.55), transparent 60%),
+    linear-gradient(135deg, #fbf1d6 0%, #f2d98f 30%, #e6c26a 55%, #f4e2a9 78%, #d9b25a 100%);
+}
+.poli-shine {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.poli-shine::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  transform: translateX(0) skewX(-14deg);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .poli-shine::after {
+    animation: poli-shine 7s ease-in-out infinite;
+    animation-delay: inherit;
+  }
+}
+@keyframes poli-shine {
+  0%, 60% { transform: translateX(0) skewX(-14deg); opacity: 0; }
+  64% { opacity: 1; }
+  96% { opacity: 1; }
+  100% { transform: translateX(420%) skewX(-14deg); opacity: 0; }
+}
+
+/* Бягащата лента с факти на /destinations (FactsRibbon): съдържанието е два пъти, затова -50% е точно едно копие —
+   безкрайно, без скок. При „намалено движение“ стои на място. */
+@media (prefers-reduced-motion: no-preference) {
+  .atlas-marquee { animation: atlas-marquee 60s linear infinite; }
+}
+@keyframes atlas-marquee {
+  to { transform: translateX(-50%); }
+}
+
+/* Златните светлинки на картата в героя на /destinations (AtlasHero): постоянен ореол + пулсиращ пръстен.
+   Закъснението идва от style на самата светлинка, за да не пулсират всички заедно. */
+.atlas-pin { box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.22), 0 0 16px 4px rgba(212, 175, 55, 0.55); }
+@media (prefers-reduced-motion: no-preference) {
+  .atlas-pin::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 9999px;
+    border: 1.5px solid rgba(212, 175, 55, 0.7);
+    animation: atlas-pin 4s ease-out infinite;
+    animation-delay: inherit;
+  }
+}
+@keyframes atlas-pin {
+  from { transform: scale(0.4); opacity: 1; }
+  70%, to { transform: scale(2.6); opacity: 0; }
+}
+
 /* Hero entrance - pure CSS, so it runs on the very first paint without waiting for JS hydration.
    Before, framer-motion kept the hero text at opacity 0 in the server HTML until React hydrated,
    so on slower phones the photo appeared first and the text "jumped" in 1-2s later. */

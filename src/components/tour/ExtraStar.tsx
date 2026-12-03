@@ -8,7 +8,8 @@ import { createPortal } from 'react-dom';
 import { Star } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import type { ITourExtra } from '@/types';
-import { paymentLabel } from '@/lib/tourExtras';
+import { paymentLabel, shortPrice } from '@/lib/tourExtras';
+import { PriceTiers } from './TourDetailsDialogs';
 import { useMounted } from '@/lib/hooks/useMounted';
 
 const WIDTH = 280;
@@ -85,6 +86,8 @@ export default function ExtraStar({ extra, withLabel = false }: { extra: ITourEx
     };
   }, [open, place]);
 
+  // В етикета в програмата — кратката цена („от 47 €“); цялата (по групи) е в балончето и в прозореца с всички
+  const short = shortPrice(extra.price);
   const label = `По желание: ${extra.name}${extra.price ? ` — ${extra.price}` : ''}`;
 
   return (
@@ -106,7 +109,7 @@ export default function ExtraStar({ extra, withLabel = false }: { extra: ITourEx
         {withLabel && (
           <span>
             <span className="font-bold text-rose-700">По желание:</span> {extra.name}
-            {extra.price && <span className="font-bold"> — {extra.price}</span>}
+            {short && <span className="font-bold whitespace-nowrap"> — {short}</span>}
           </span>
         )}
       </button>
@@ -138,7 +141,7 @@ export default function ExtraStar({ extra, withLabel = false }: { extra: ITourEx
               </p>
               <p className="mt-1.5 font-serif text-[18px] leading-snug text-brand-dark">{extra.name}</p>
               {extra.info && <p className="mt-1.5 text-[14px] leading-relaxed text-gray-600">{extra.info}</p>}
-              <p className="mt-3 text-[17px] font-black text-brand-goldDeep">{extra.price || 'Цена при запитване'}</p>
+              <div className="mt-3"><PriceTiers price={extra.price} /></div>
             </motion.div>
           )}
         </AnimatePresence>,

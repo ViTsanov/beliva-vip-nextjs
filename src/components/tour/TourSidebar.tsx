@@ -4,21 +4,22 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ITour, IPost } from "@/types";
-import { CheckCircle2, ScrollText, FileText, Flame, ChevronLeft, ChevronRight } from 'lucide-react';
+import { FileText, Flame, ChevronLeft, ChevronRight } from 'lucide-react';
 import ShareButtons from '@/components/ShareButtons';
 import { formatPrice } from '@/lib/formatPrice';
 import { hasActivePromo } from '@/lib/promo';
 import { BLUR_PLACEHOLDER } from '@/lib/blurPlaceholder';
+import { TourDetailLinks, getTourDetails, type TourDetailKind } from './TourDetailsDialogs';
 
 interface TourSidebarProps {
   tour: ITour;
   relatedPosts: IPost[];
-  onOpenInquiry: () => void; 
-  onOpenInclusions: () => void; 
-  onOpenDocuments: () => void;  
+  onOpenInquiry: () => void;
+  /** „Какво включва“, „Допълнителни екскурзии“, „Полети“, „Документи“ (TourDetailsDialogs) */
+  onOpenDetail: (kind: TourDetailKind) => void;
 }
 
-export default function TourSidebar({ tour, relatedPosts, onOpenInquiry, onOpenInclusions, onOpenDocuments}: TourSidebarProps) {
+export default function TourSidebar({ tour, relatedPosts, onOpenInquiry, onOpenDetail }: TourSidebarProps) {
   const isPromoActive = hasActivePromo(tour);
 
   // PDF програмата: ръчно качен файл, ако има; иначе генерираната от сайта (/tour/<id>/programa.pdf).
@@ -74,16 +75,7 @@ export default function TourSidebar({ tour, relatedPosts, onOpenInquiry, onOpenI
             Изпрати запитване
           </button>
           
-          <div className="grid grid-cols-2 gap-2">
-              <button onClick={onOpenInclusions} className="flex flex-col items-center justify-center gap-1.5 bg-white/5 border border-white/10 py-3 rounded-xl hover:bg-white/10 transition-all group">
-                <CheckCircle2 size={16} className="text-emerald-400 group-hover:scale-110 transition-transform"/>
-                <span className="text-[9px] font-bold uppercase tracking-wider text-gray-300">Какво включва</span>
-              </button>
-              <button onClick={onOpenDocuments} className="flex flex-col items-center justify-center gap-1.5 bg-white/5 border border-white/10 py-3 rounded-xl hover:bg-white/10 transition-all group">
-                <ScrollText size={16} className="text-brand-gold group-hover:scale-110 transition-transform"/>
-                <span className="text-[9px] font-bold uppercase tracking-wider text-gray-300">Документи</span>
-              </button>
-          </div>
+          <TourDetailLinks items={getTourDetails(tour)} onOpen={onOpenDetail} variant="dark" />
 
           {pdfHref && (
             <a href={pdfHref} target="_blank" rel="noopener" className="w-full flex items-center justify-center gap-2 border border-white/20 py-3 rounded-xl font-bold text-[10px] uppercase tracking-wider hover:bg-white hover:text-brand-dark transition-all mt-1">
