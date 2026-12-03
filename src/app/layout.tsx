@@ -16,10 +16,12 @@ const inter = Inter({
   display: "swap",
 });
 
+// Variable (без weight) — един файл с всички дебелини 400–900, както Inter и Unbounded. С weight: ["400", "700"]
+// Google връща отделни файлове с адреси …/l/font?kit=…&skey=…, а Turbopack (Next 16) не понася „&“ в тях и build-ът
+// гърми с „next/font/google queries have exactly one entry“ (App Hosting, декември 2026).
 const playfair = Playfair_Display({ 
   subsets: ["latin", "cyrillic"],
   variable: "--font-serif",
-  weight: ["400", "700"], // Добавих още дебелини за всеки случай
   display: "swap",
 });
 
