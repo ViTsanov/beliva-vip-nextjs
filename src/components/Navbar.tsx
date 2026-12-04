@@ -112,9 +112,14 @@ export default function Navbar() {
     }
   }, [isOpen]);
 
-  const handleNavClick = () => {
+  // Клик по връзка в менюто: към ДРУГА страница — само затваряме менюто (новата страница сама започва най-горе,
+  // а текущата запазва позицията си за Назад). Скролът към върха е само при клик към страницата, на която вече сме.
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     setIsOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const href = e.currentTarget.getAttribute('href');
+    if (href && new URL(href, window.location.href).pathname === window.location.pathname) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const handleLogout = async () => {

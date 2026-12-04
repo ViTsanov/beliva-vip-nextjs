@@ -24,6 +24,7 @@ import JsonLd from "@/components/JsonLd";
 import Reveal from "@/components/ui/Reveal";
 import { db } from "@/lib/firebase";
 import { collection, getDocs, query, where, limit } from "firebase/firestore";
+import { comboKind, roomComboLabel } from '@/lib/tourLabels';
 
 export const revalidate = 3600;
 // Първото отваряне на нова държава може да чака ИИ да напише текста „За <държава>“ (5–15 s)
@@ -77,6 +78,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 function statusOf(tour: ITour): DestinationTourRow['status'] {
+  // „Мъж/Жена за комбинация“ — на мястото на „Оформяща група“
+  if (comboKind(tour.roomCombo) && (tour.groupStatus === 'active' || !tour.groupStatus)) return { label: roomComboLabel(tour.roomCombo), tone: 'gold' };
   switch (tour.groupStatus) {
     case 'active': return { label: 'Оформяща група', tone: 'gold' };
     case 'confirmed': return { label: 'Потвърдена група', tone: 'green' };

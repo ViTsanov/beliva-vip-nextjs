@@ -17,7 +17,12 @@ export const PDF_PREFIX = 'tour-pdfs/';
 export const pdfKey = (tour: PdfSourceTour) => String(tour.id || tour.tourId || tour.slug || '').replace(/[^A-Za-z0-9_-]/g, '_');
 
 export function pdfVersion(tour: PdfSourceTour): string {
-  const data = JSON.stringify({ data: toPdfData(tour), img: tour.img || '', tpl: TEMPLATE_VERSION });
+  // generatedOn („Актуално към <днешна дата>“ в долния край) НЕ влиза в отпечатъка: иначе всеки нов ден правеше
+  // всички PDF-и „остарели“ — в „PDF програми“ излизаше, че трябва да се обновят всички, а първото отваряне
+  // всеки ден чакаше генериране. Предстоящите дати влизат — когато мине дата, PDF-ът наистина се променя.
+  const content: Partial<ReturnType<typeof toPdfData>> = toPdfData(tour);
+  delete content.generatedOn;
+  const data = JSON.stringify({ data: content, img: tour.img || '', tpl: TEMPLATE_VERSION });
   return createHash('sha1').update(data).digest('hex').slice(0, 16);
 }
 

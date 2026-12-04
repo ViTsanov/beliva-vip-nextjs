@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Badge from '@/components/ui/Badge';
 import { BLUR_PLACEHOLDER } from '@/lib/blurPlaceholder';
+import { comboKind, roomComboLabel } from '@/lib/tourLabels';
 import { isOperatorHotlink } from '@/lib/operatorImageDomains';
 import { HERO_PHOTO_QUALITY, HERO_PHOTO_SIZES } from '@/lib/heroPhoto';
 import HeroReveal from '@/components/ui/HeroReveal';
@@ -79,7 +80,9 @@ export default function TourHero({ tour, isFavorite, toggleFavorite }: TourHeroP
           {tour.groupStatus === 'confirmed' && <Badge variant="groupStatus" iconSize={14} className="px-4 py-2 text-[10px]" />}
           {tour.groupStatus === 'last-places' && <span className="px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.25em] shadow-2xl backdrop-blur-md border border-white/20 bg-amber-600 text-white">● Последни места</span>}
           {tour.groupStatus === 'sold-out' && <span className="px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.25em] shadow-2xl backdrop-blur-md border border-white/20 bg-rose-600 text-white">● Изчерпана</span>}
-          {tour.groupStatus === 'active' && <span className="px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.25em] shadow-2xl backdrop-blur-md border border-white/20 bg-brand-gold text-brand-dark">● Оформяща се група</span>}
+          {/* „Мъж/Жена за комбинация“ — на мястото на „Оформяща се група“ */}
+          {comboKind(tour.roomCombo) && <span className="px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.25em] shadow-2xl backdrop-blur-md border border-brand-gold/50 bg-brand-dark/90 text-white"><span className="text-brand-gold">●</span> {roomComboLabel(tour.roomCombo)}</span>}
+          {tour.groupStatus === 'active' && !comboKind(tour.roomCombo) && <span className="px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.25em] shadow-2xl backdrop-blur-md border border-white/20 bg-brand-gold text-brand-dark">● Оформяща се група</span>}
 
           {/* ПРОМО ЕТИКЕТ */}
           {isPromoActive && (

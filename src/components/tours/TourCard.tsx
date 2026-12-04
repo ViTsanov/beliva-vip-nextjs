@@ -11,6 +11,7 @@ import { formatPrice } from '@/lib/formatPrice';
 import { hasActivePromo } from '@/lib/promo';
 import { isOperatorHotlink } from '@/lib/operatorImageDomains';
 import { tourDurationLabel } from '@/lib/tourDuration';
+import { comboKind, roomComboLabel } from '@/lib/tourLabels';
 
 interface TourCardProps {
   tour: ITour;
@@ -180,6 +181,14 @@ export default function TourCard({ tour, isFav, toggleFavorite, isLedByPoli, pri
             />
           )}
 
+          {/* „Мъж/Жена за комбинация“ — на мястото на „Оформяща група“ (тя не се показва заедно с него) */}
+          {comboKind(tour.roomCombo) && (
+            <span className={`${badgeStyle} bg-brand-dark/95 text-white border-brand-gold/40 shadow-[0_0_16px_rgba(212,175,55,0.35)]`}>
+              <Users size={12} className="shrink-0 text-brand-gold" aria-hidden="true" />
+              {roomComboLabel(tour.roomCombo)}
+            </span>
+          )}
+
           {tour.groupStatus === 'confirmed' && <Badge variant="groupStatus" />}
 
           {tour.groupStatus === 'last-places' && (
@@ -197,13 +206,13 @@ export default function TourCard({ tour, isFav, toggleFavorite, isLedByPoli, pri
               <X size={12} aria-hidden="true" /> Изчерпана
             </span>
           )}
-          {tour.groupStatus === 'active' && (
+          {tour.groupStatus === 'active' && !comboKind(tour.roomCombo) && (
             <span className={`${badgeStyle} bg-brand-gold/90 text-brand-dark`}>
               <span aria-hidden="true">●</span> Оформяща група
             </span>
           )}
 
-          {tour.roomCombo && (
+          {tour.roomCombo && !comboKind(tour.roomCombo) && (
             <span className={`${badgeStyle} bg-brand-dark/90 text-brand-gold border-brand-gold/25 shadow-md`}>
               <Users size={11} className="shrink-0" aria-hidden="true" />
               {tour.roomCombo}

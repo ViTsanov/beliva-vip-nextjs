@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { db } from '@/lib/firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, getDoc } from 'firebase/firestore';
-import { PlusCircle, Minus, X, Info, Globe, Tag, Bed, MapPin, FileText, ListChecks } from 'lucide-react';
+import { PlusCircle, Minus, X, Info, Globe, Tag, Bed, MapPin, FileText, ListChecks, ExternalLink } from 'lucide-react';
 import MediaLibrary from '@/components/MediaLibrary';
 import { slugify } from '@/lib/admin-helpers';
 import { WORLD_COUNTRIES, canonicalCountries } from '@/lib/constants';
@@ -14,6 +14,7 @@ import ListItemsEditor from '@/components/admin/ListItemsEditor';
 import { splitListText } from '@/lib/listItems';
 import { normalizeExtras } from '@/lib/tourExtras';
 import type { ITourExtra } from '@/types';
+import { comboKind, roomComboLabel } from '@/lib/tourLabels';
 
 
 // ПОМОЩЕН КОМПОНЕНТ ЗА СПИСЪЦИ (Тагове)
@@ -229,10 +230,22 @@ export default function TourForm({ initialData, onClose, allTours, allCampaigns 
             updatedAt: serverTimestamp() 
         };
 
-        if (initialData?.id) {
-            await updateDoc(doc(db, "tours", initialData.id), data);
+        let savedId = initialData?.id as string | undefined;
+        if (savedId) {
+            await updateDoc(doc(db, "tours", savedId), data);
         } else {
-            await addDoc(collection(db, "tours"), { ...data, createdAt: serverTimestamp() });
+            savedId = (await addDoc(collection(db, "tours"), { ...data, createdAt: serverTimestamp() })).id;
+        }
+
+        // PDF програмата се създава наново веднага във фонов режим (не чакаме), за да не чака първият клиент,
+        // който я отвори след редакцията. Ако нищо в съдържанието ѝ не е сменено, сървърът пак я прави — евтино е.
+        if (savedId && data.status === 'public') {
+            fetch('/api/admin/pdf-library', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: savedId }),
+                keepalive: true,
+            }).catch(() => {});
         }
 
         // Нова държава в каталога → ИИ пише текста „За <държава>“ за страницата ѝ (само ако още го няма).
@@ -318,108 +331,23 @@ export default function TourForm({ initialData, onClose, allTours, allCampaigns 
                     <label className={labelStyle}>Заглавие на офертата *</label>
                     <input className={`${inputStyle} text-lg font-bold`} value={form.title} onChange={e => setForm({...form, title: e.target.value})} required />
                 </div>
-                {/* ПОЛЕ ЗА БОТА - МАГИЧЕСКОТО ИЗВЛИЧАНЕ */}
-                {/* ПОЛЕ ЗА БОТА */}
-                    <div className="bg-blue-50/50 p-6 rounded-[2rem] border border-blue-100 mb-6">
+                {/* Линкът към туроператора — на цялата ширина (в половин колона бутоните се застъпваха с полето) */}
+                    <div className="md:col-span-2 bg-blue-50/50 p-6 rounded-[2rem] border border-blue-100">
                         <label className={`${labelStyle} flex items-center gap-2 text-blue-800`}><Globe size={16}/> Оригинален линк към туроператора</label>
-                        <div className="flex flex-col md:flex-row gap-3 mt-2">
-                            <input 
-                                className={`${inputStyle} flex-grow text-blue-600 bg-white border-blue-200 focus:border-blue-500`} 
-                                value={form.externalSourceLink || ''} 
-                                onChange={e => setForm({...form, externalSourceLink: e.target.value})} 
-                                placeholder="https://2mko.com/..." 
-                            />
-                            
-                            <div className="flex gap-2 shrink-0">
-                                {form.externalSourceLink && (
-                                    <a href={form.externalSourceLink} target="_blank" rel="noopener noreferrer" className="p-4 bg-white text-blue-600 border border-blue-200 rounded-2xl hover:bg-blue-50 transition-all flex items-center justify-center shadow-sm" title="Отвори сайта ръчно">
-                                        🔗
-                                    </a>
-                                )}
-                                
-                                <button 
-                                    type="button"
-                                    onClick={async () => {
-                                        if(!form.externalSourceLink) return alert("Първо постави линк към екскурзията!");
-                                                                        
-                                        try {
-                                            const btn = document.getElementById('bot-btn');
-                                            if(btn) btn.innerHTML = '⏳ Изтегляне...';
-                                            
-                                            const res = await fetch('/api/scrape', {
-                                                method: 'POST',
-                                                headers: { 'Content-Type': 'application/json' },
-                                                body: JSON.stringify({ url: form.externalSourceLink })
-                                            });
-                                            const data = await res.json();
-                                            
-                                            if(data.success) {
-                                                const updatedForm = { ...form };
-                                                
-                                                // 1. Основни
-                                                if (data.title) {
-                                                    updatedForm.title = data.title;
-                                                    // 👇 ДОБАВИ ТОЗИ РЕД: Автоматично генерира slug от заглавието
-                                                    updatedForm.slug = slugify(data.title); 
-                                                }
-                                                if (data.price) updatedForm.price = data.price + ' €'; // Автоматично добавя валутата
-                                                if (data.route) updatedForm.route = data.route;
-                                                if (data.durationDays) updatedForm.durationDays = data.durationDays;
-                                                if (data.durationNights) updatedForm.nights = data.durationNights; 
-
-                                                // 2. Държави
-                                                if (data.detectedCountries && data.detectedCountries.length > 0) {
-                                                    updatedForm.country = data.detectedCountries;
-                                                }
-
-                                                // 3. Дати
-                                                if (data.dates && data.dates.length > 0) {
-                                                    // Ботът връща „27.11.2026“ — сливаме в ISO, иначе вече добавената дата излиза втори път
-                                                    updatedForm.dates = normalizeTourDates([...(updatedForm.dates || []), ...data.dates]);
-                                                }
-
-                                                // 4. Допълнителни полета
-                                                if (data.included) updatedForm.included = splitListText(data.included);
-                                                if (data.notIncluded) updatedForm.notIncluded = splitListText(data.notIncluded);
-                                                if (data.documents) updatedForm.documents = splitListText(data.documents);
-                                                if (data.generalInfo) updatedForm.generalInfo = data.generalInfo;
-                                                if (data.flightInfo) updatedForm.flightInfo = data.flightInfo;
-
-                                                // 5. Програма
-                                                if (data.program && data.program.length > 0) {
-                                                    const mappedItinerary = data.program.map((p: any) => ({
-                                                        day: p.day,
-                                                        title: p.title || `Ден ${p.day}`,
-                                                        content: p.description || '' 
-                                                    }));
-                                                    setItinerary(mappedItinerary); 
-                                                    updatedForm.durationDays = data.program.length.toString(); 
-                                                }
-                                                
-                                                if (data.isSoldOut) updatedForm.groupStatus = 'sold-out';
-
-                                                // Оригиналното заглавие на туроператора — по него проверката на туровете разбира дали е сменено
-                                                if (data.title) updatedForm.sourceTitle = data.title;
-
-                                                setForm(updatedForm);
-                                                alert(`✅ Успех!\nДати: ${data.dates?.length || 0}\nДържави: ${data.detectedCountries?.join(', ')}\nСекции: Всички полета са попълнени!`);
-                                            } else {
-                                                alert(`Ботът не успя да изтегли данните: ${data.error || 'неизвестна грешка'}`);
-                                            }
-                                        } catch(e) {
-                                            alert("Сървърна грешка при свързване с Бота!");
-                                        } finally {
-                                            const btn = document.getElementById('bot-btn');
-                                            if(btn) btn.innerHTML = '⚡ ИЗТЕГЛИ ДАННИ';
-                                        }
-                                    }}
-                                    id="bot-btn"
-                                    className="px-6 py-4 bg-blue-600 text-white font-bold uppercase text-[10px] tracking-widest rounded-2xl hover:bg-blue-700 transition-all shadow-md flex items-center gap-2"
-                                >
-                                    🤖 Провери с Бот
-                                </button>
-                                {/* Пълното внасяне (Word файл → AI програма, допълнителни екскурзии с цени, депозит, полети) в СЪЩАТА
-                                    екскурзия — само за вече записани турове. Записва директно в базата, затова формата се затваря. */}
+                        <input
+                            className={`${inputStyle} mt-2 text-blue-600 bg-white border-blue-200 focus:border-blue-500`}
+                            value={form.externalSourceLink || ''}
+                            onChange={e => setForm({...form, externalSourceLink: e.target.value})}
+                            placeholder="https://2mko.com/..."
+                        />
+                        {/* Бутоните са на отделен ред под линка (преди се застъпваха с него). Създаване по линк вече няма —
+                            новите екскурзии идват от автоматичното внасяне; тук остават отварянето и новото внасяне. */}
+                        <div className="mt-3 flex flex-wrap gap-2">
+                            {form.externalSourceLink && (
+                                <a href={form.externalSourceLink} target="_blank" rel="noopener noreferrer" className="px-5 py-3 bg-white text-blue-700 border border-blue-200 rounded-2xl hover:bg-blue-50 transition-all shadow-sm font-bold uppercase text-[10px] tracking-widest flex items-center gap-2">
+                                    <ExternalLink size={14} aria-hidden="true" /> Отвори при туроператора
+                                </a>
+                            )}
                                 {initialData?.id && /2mko\.com/i.test(form.externalSourceLink || '') && (
                                     <button
                                         type="button"
@@ -439,14 +367,13 @@ export default function TourForm({ initialData, onClose, allTours, allCampaigns 
                                                 setReimporting(false);
                                             }
                                         }}
-                                        className="px-6 py-4 bg-amber-500 text-white font-bold uppercase text-[10px] tracking-widest rounded-2xl hover:bg-amber-600 transition-all shadow-md flex items-center gap-2 disabled:opacity-50"
+                                        className="px-5 py-3 bg-amber-500 text-white font-bold uppercase text-[10px] tracking-widest rounded-2xl hover:bg-amber-600 transition-all shadow-md flex items-center gap-2 disabled:opacity-50"
                                     >
                                         {reimporting ? '⏳ Внасяне… (1–2 мин)' : '✨ Внеси наново от 2МКО'}
                                     </button>
                                 )}
-                            </div>
                         </div>
-                        <p className="text-[10px] text-blue-500 mt-3 font-medium opacity-80">* „Провери с Бот“ попълва формата с ОРИГИНАЛНИЯ текст от 2МКО / Дари Тур (без AI и без допълнителните екскурзии). „Внеси наново от 2МКО“ пише програмата с AI от Word файла — като при внасяне на нова екскурзия — и я записва веднага.</p>
+                        <p className="text-[10px] text-blue-500 mt-3 font-medium opacity-80">* Линкът се ползва от „Проверка при туроператорите“ (дати, заглавие, етикети). „Внеси наново от 2МКО“ пише програмата с AI от Word файла — като при внасяне на нова екскурзия — и я записва веднага.</p>
                     </div>
                 <div>
                     <label className={labelStyle}>Туроператор / Партньор *</label>
@@ -555,15 +482,16 @@ export default function TourForm({ initialData, onClose, allTours, allCampaigns 
 
                     {/* Комбинация стаи */}
                     <div>
-                      <label className={labelStyle}>🛏️ Комбинация стаи (незадължително)</label>
+                      <label className={labelStyle}>🏷️ Етикет на картата (незадължително)</label>
                       <select
                         className={inputStyle}
-                        value={form.roomCombo || ''}
+                        value={comboKind(form.roomCombo) ? roomComboLabel(form.roomCombo) : (form.roomCombo || '')}
                         onChange={e => setForm({...form, roomCombo: e.target.value})}
                       >
                         <option value="">— Без етикет</option>
-                        <option value="Търсим мъж за комбинация">Търсим мъж за комбинация</option>
-                        <option value="Търсим жена за комбинация">Търсим жена за комбинация</option>
+                        {/* По-старите записи „Търсим мъж/жена за комбинация“ се показват като новите (lib/tourLabels.ts) */}
+                        <option value="Мъж за комбинация">Мъж за комбинация — вместо „Оформяща група“</option>
+                        <option value="Жена за комбинация">Жена за комбинация — вместо „Оформяща група“</option>
                         <option value="2+2 (семейства)">2+2 (семейства)</option>
                         <option value="Двойна стая">Двойна стая</option>
                         <option value="Едноместна стая">Едноместна стая</option>

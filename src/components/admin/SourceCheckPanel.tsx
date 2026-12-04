@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { RefreshCw, ExternalLink, AlertTriangle, CalendarDays, Type, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, ExternalLink, AlertTriangle, CalendarDays, Type, CheckCircle2, Tag, Clock } from 'lucide-react';
 import { normalizeTourDates, displayTourDate } from '@/lib/tourDates';
+import { COMBO_LABEL, comboKind, labelsInSourceTitle } from '@/lib/tourLabels';
 
 // Проверка на туровете при туроператорите: за всеки активен тур с линк (originalUrl / externalSourceLink)
 // изтегля страницата през /api/scrape и сравнява заглавието и бъдещите дати. Нищо не се променя само —
@@ -15,31 +16,74 @@ import { normalizeTourDates, displayTourDate } from '@/lib/tourDates';
 //
 // ДАТИ: сравняваме само бъдещите. Ако при туроператора не прочетем нито една дата, не предлагаме да махаме
 // нашите — по-вероятно е страницата да е сменила вида си, отколкото всички дати да са отпаднали.
+//
+// ЕТИКЕТИ: ако в заглавието при туроператора пише „Оформена група“ или „Мъж/Жена за комбинация“, предлагаме
+// същото на нашата екскурзия (потвърдена група / етикет на картата). Отказът се помни (labelCheckSource), за да
+// не питаме пак за същото заглавие.
+//
+// ПОСЛЕДНА ПРОВЕРКА: пази се в settings/sourceCheck — вижда се от всеки компютър, не само от този браузър.
+
+type LabelSuggestion = { key: string; text: string; update: Record<string, any> };
 
 type Finding =
   | { kind: 'title'; tour: any; url: string; oldSource: string; newSource: string }
+  | { kind: 'labels'; tour: any; url: string; source: string; suggestions: LabelSuggestion[] }
   | { kind: 'dates'; tour: any; url: string; added: string[]; removed: string[] }
   | { kind: 'broken'; tour: any; url: string; error: string };
 
-const LAST_RUN_KEY = 'sourceCheckLastRun';
 const normTitle = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 const tourUrl = (t: any): string => t.originalUrl || t.externalSourceLink || '';
+
+// Какво да предложим на тура според заглавието при туроператора
+function labelSuggestions(tour: any, scrapedTitle: string): LabelSuggestion[] {
+  if (tour.labelCheckSource && tour.labelCheckSource === normTitle(scrapedTitle)) return [];
+  const now = labelsInSourceTitle(scrapedTitle);
+  const before = labelsInSourceTitle(tour.sourceTitle);
+  const ours = comboKind(tour.roomCombo);
+  const out: LabelSuggestion[] = [];
+  if (now.confirmed && tour.groupStatus !== 'confirmed' && tour.groupStatus !== 'sold-out') {
+    out.push({ key: 'confirmed', text: 'Статус „Потвърдена група“ (при туроператора: оформена група)', update: { groupStatus: 'confirmed' } });
+  }
+  if (now.combo && ours !== now.combo) {
+    out.push({ key: 'combo', text: `Етикет на картата „${COMBO_LABEL[now.combo]}“`, update: { roomCombo: COMBO_LABEL[now.combo] } });
+  }
+  // Туроператорът е махнал „мъж/жена за комбинация“ от заглавието, а при нас етикетът още стои
+  if (!now.combo && before.combo && ours) {
+    out.push({ key: 'combo-off', text: `Махни етикета „${COMBO_LABEL[ours]}“ (вече го няма при туроператора)`, update: { roomCombo: '' } });
+  }
+  return out;
+}
+
+// „преди 3 дни“ — колко отдавна е последната проверка
+function ago(date: Date) {
+  const min = Math.round((Date.now() - date.getTime()) / 60000);
+  if (min < 1) return 'току-що';
+  if (min < 60) return `преди ${min} мин`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `преди ${h} ${h === 1 ? 'час' : 'часа'}`;
+  const d = Math.round(h / 24);
+  return `преди ${d} ${d === 1 ? 'ден' : 'дни'}`;
+}
 
 export default function SourceCheckPanel({ tours }: { tours: any[] }) {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0, current: '' });
   const [findings, setFindings] = useState<Finding[]>([]);
   const [summary, setSummary] = useState<{ checked: number; baselined: number; error?: string } | null>(null);
-  const [lastRun, setLastRun] = useState('');
+  const [lastRun, setLastRun] = useState<{ at: Date; checked: number; found: number } | null>(null);
 
   // Решението за текущата промяна
   const [titleDraft, setTitleDraft] = useState('');
   const [selectedDates, setSelectedDates] = useState<Set<string>>(new Set());
+  const [selectedLabels, setSelectedLabels] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    try { setLastRun(localStorage.getItem(LAST_RUN_KEY) || ''); } catch {}
-  }, []);
+  // Последната проверка — от базата, за да се вижда от всеки компютър
+  useEffect(() => onSnapshot(doc(db, 'settings', 'sourceCheck'), snap => {
+    const data = snap.data();
+    const at = data?.lastRunAt?.toDate?.();
+    setLastRun(at ? { at, checked: Number(data?.checked) || 0, found: Number(data?.found) || 0 } : null);
+  }, () => {}), []);
 
   const current = findings[0];
 
@@ -48,6 +92,7 @@ export default function SourceCheckPanel({ tours }: { tours: any[] }) {
     if (!current) return;
     if (current.kind === 'title') setTitleDraft(current.tour.title || '');
     if (current.kind === 'dates') setSelectedDates(new Set([...current.added, ...current.removed]));
+    if (current.kind === 'labels') setSelectedLabels(new Set(current.suggestions.map(s => s.key)));
   }, [current]);
 
   const toCheck = tours.filter(t => t.status === 'public' && tourUrl(t));
@@ -90,6 +135,8 @@ export default function SourceCheckPanel({ tours }: { tours: any[] }) {
         }
 
         if (scrapedTitle) {
+          const suggestions = labelSuggestions(tour, scrapedTitle);
+          if (suggestions.length) found.push({ kind: 'labels', tour, url, source: scrapedTitle, suggestions });
           if (!tour.sourceTitle) {
             await updateDoc(doc(db, 'tours', tour.id), { sourceTitle: scrapedTitle });
             baselined++;
@@ -113,9 +160,13 @@ export default function SourceCheckPanel({ tours }: { tours: any[] }) {
 
     setProgress(p => ({ ...p, done: p.total, current: '' }));
     setSummary(s => s ?? { checked, baselined });
-    const stamp = new Date().toLocaleString('bg-BG', { dateStyle: 'short', timeStyle: 'short' });
-    setLastRun(stamp);
-    try { localStorage.setItem(LAST_RUN_KEY, stamp); } catch {}
+    if (checked > 0) {
+      try {
+        await setDoc(doc(db, 'settings', 'sourceCheck'), { lastRunAt: serverTimestamp(), checked, found: found.length }, { merge: true });
+      } catch (e) {
+        console.error('[source-check] датата на проверката не се записа', e);
+      }
+    }
     setRunning(false);
   };
 
@@ -140,6 +191,19 @@ export default function SourceCheckPanel({ tours }: { tours: any[] }) {
     decide({ dates, date: dates[0] || '' });
   };
 
+  const applyLabels = () => {
+    if (current?.kind !== 'labels') return;
+    const update: Record<string, any> = { labelCheckSource: normTitle(current.source) };
+    current.suggestions.filter(s => selectedLabels.has(s.key)).forEach(s => Object.assign(update, s.update));
+    decide(update);
+  };
+
+  const toggleLabel = (key: string) => setSelectedLabels(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+
   const toggleDate = (d: string) => setSelectedDates(prev => {
     const next = new Set(prev);
     if (next.has(d)) next.delete(d); else next.add(d);
@@ -157,10 +221,26 @@ export default function SourceCheckPanel({ tours }: { tours: any[] }) {
             <RefreshCw size={22} className="text-brand-gold" /> Проверка при туроператорите
           </h2>
           <p className="text-xs text-gray-400 mt-1 max-w-xl">
-            Ботът отваря линка на всеки активен тур ({toCheck.length}) и проверява дали туроператорът е сменил заглавието
-            или датите. Нищо не се променя само — всяка разлика ти се показва поотделно.
-            {lastRun && <> Последна проверка: <span className="font-bold text-gray-500">{lastRun}</span>.</>}
+            Ботът отваря линка на всеки активен тур ({toCheck.length}) и проверява дали туроператорът е сменил заглавието,
+            датите или етикетите (оформена група, мъж/жена за комбинация). Нищо не се променя само — всяка разлика ти се
+            показва поотделно.
           </p>
+          {/* Последна проверка — на видно място; в оранжево, ако е отпреди повече от седмица */}
+          {(() => {
+            if (!lastRun) return (
+              <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+                <Clock size={13} aria-hidden="true" /> Още не е правена проверка
+              </p>
+            );
+            const old = Date.now() - lastRun.at.getTime() > 7 * 24 * 3600 * 1000;
+            return (
+              <p className={`mt-3 inline-flex flex-wrap items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${old ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800'}`}>
+                <Clock size={13} aria-hidden="true" />
+                Последна проверка: {lastRun.at.toLocaleString('bg-BG', { dateStyle: 'medium', timeStyle: 'short' })}
+                <span className="font-semibold opacity-75">({ago(lastRun.at)} · {lastRun.checked} тура · {lastRun.found} за преглед)</span>
+              </p>
+            );
+          })()}
         </div>
         <button type="button" onClick={runCheck} disabled={running || saving || toCheck.length === 0} className={`${btnPrimary} shrink-0`}>
           <RefreshCw size={14} className={running ? 'motion-safe:animate-spin' : ''} aria-hidden="true" />
@@ -227,6 +307,32 @@ export default function SourceCheckPanel({ tours }: { tours: any[] }) {
                 {/* Запомняме новото заглавие на туроператора, за да не питаме пак за същото */}
                 <button type="button" disabled={saving} className={btnSecondary} onClick={() => decide({ sourceTitle: current.newSource })}>
                   Не променяй нашето
+                </button>
+              </div>
+            </div>
+          )}
+
+          {current.kind === 'labels' && (
+            <div className="space-y-3">
+              <p className="text-sm text-gray-600 flex items-center gap-2 font-bold"><Tag size={16} className="text-brand-gold" aria-hidden="true" /> Нов етикет в заглавието при туроператора</p>
+              <p className="text-sm bg-gray-50 rounded-2xl p-4"><span className="text-gray-400">Заглавие при туроператора:</span> <span className="font-bold text-brand-dark">{current.source}</span></p>
+              <ul className="space-y-2">
+                {current.suggestions.map(sug => (
+                  <li key={sug.key}>
+                    <label className="flex items-center gap-3 text-sm bg-brand-gold/10 rounded-xl px-4 py-3 cursor-pointer">
+                      <input type="checkbox" checked={selectedLabels.has(sug.key)} onChange={() => toggleLabel(sug.key)} className="accent-brand-gold w-4 h-4" />
+                      <span className="font-bold text-brand-dark">{sug.text}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <button type="button" disabled={saving || selectedLabels.size === 0} className={btnPrimary} onClick={applyLabels}>
+                  <CheckCircle2 size={14} aria-hidden="true" /> Сложи на екскурзията
+                </button>
+                {/* Запомняме отказа за това заглавие — няма да питаме пак, докато туроператорът не го смени */}
+                <button type="button" disabled={saving} className={btnSecondary} onClick={() => decide({ labelCheckSource: normTitle(current.source) })}>
+                  Не слагай
                 </button>
               </div>
             </div>

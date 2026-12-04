@@ -7,6 +7,7 @@ import emailjs from '@emailjs/browser';
 import { currentPrice, hasActivePromo } from '@/lib/promo';
 import {
   Search, Calendar, Phone, Mail, X, CheckCircle, Pencil, AlertTriangle, DollarSign, Tag, Send, Clock, Percent, ChevronRight, BarChart3,
+  ExternalLink, Building2,
 } from 'lucide-react';
 import { normalizeOperators, operatorOfferBlock, type Operator } from '@/lib/operators';
 import { COMPANY_INFO } from '@/lib/companyInfo';
@@ -1133,7 +1134,23 @@ export default function ReservationsTab({ allTours, allCampaigns, customers, onS
                           </div>
                         </td>
                         <td className="p-5 align-top">
-                          <span className="font-bold text-sm text-brand-dark block max-w-xs">{inq.tourTitle || 'Общо запитване'}</span>
+                          {/* Клик по екскурзията я отваря на сайта в нов раздел; до нея — туроператорът */}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 max-w-sm">
+                            {tour ? (
+                              <a href={`/tour/${encodeURIComponent(tour.tourId || tour.slug || tour.id)}`} target="_blank" rel="noopener" title="Отвори екскурзията в нов раздел"
+                                className="group inline-flex items-start gap-1 font-bold text-sm text-brand-dark hover:text-brand-gold">
+                                <span>{inq.tourTitle || tour.title}</span>
+                                <ExternalLink size={12} className="mt-1 shrink-0 text-gray-300 group-hover:text-brand-gold" aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span className="font-bold text-sm text-brand-dark">{inq.tourTitle || 'Общо запитване'}</span>
+                            )}
+                            {tour?.operator && (
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-600">
+                                <Building2 size={11} aria-hidden="true" /> {tour.operator}
+                              </span>
+                            )}
+                          </div>
                           <div className="flex items-center gap-2 text-xs text-gray-500 font-medium mt-1"><Calendar size={13} className="text-brand-gold" /> {inq.tourDate || 'Не е уточнена'}{paxOf(inq) ? ` · ${paxOf(inq)} души` : ''}</div>
                           {inq.status !== 'paid' && inq.status !== 'cancelled' && (
                             <button onClick={() => openEditModal(inq)} className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-gray-500 underline underline-offset-2 hover:text-brand-gold">

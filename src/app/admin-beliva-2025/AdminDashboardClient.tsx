@@ -11,7 +11,7 @@ import {
 import { 
   LayoutDashboard, Image as ImageIcon, Map, Archive, BookOpen, Star, Inbox, Users, LogOut, 
   Menu, X, Edit2, Copy, Trash2, CheckCircle2, FileText, UserCheck, Search, PhoneIncoming, BadgePercent, Save, Calendar, User, Mail, Phone, Globe, History, Plus, Settings, ChevronRight,
-  XCircle, TrendingUp, AlertTriangle, RefreshCw, Play
+  XCircle, TrendingUp, AlertTriangle, RefreshCw, Play, ExternalLink
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -39,6 +39,7 @@ import CountryGuidesTab from '@/components/admin/CountryGuidesTab';
 import MarketingAnalytics from '@/components/admin/MarketingAnalytics';
 import CountryMultiSelect from '@/components/admin/CountryMultiSelect';
 import TourPicker, { type TourChoice } from '@/components/tours/TourPicker';
+import { comboKind, roomComboLabel } from '@/lib/tourLabels';
 
 // ==========================================
 // ТУРОПЕРАТОРИ ЗА „АВТОМАТИЧНАТА МАШИНА“
@@ -78,6 +79,11 @@ const TourDatesLine = ({ dates, query }: { dates: string[]; query: string }) => 
 };
 
 // Редизайн на Търсачката
+const MONTH_NAMES = ['януари','февруари','март','април','май','юни','юли','август','септември','октомври','ноември','декември'];
+const monthLabel = (ym: string) => `${MONTH_NAMES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const tourCountryList = (t: any): string[] =>
+  (Array.isArray(t.country) ? t.country : String(t.country || '').split(',')).map((c: string) => c.trim()).filter(Boolean);
+
 const SearchBar = ({ value, onChange, placeholder }: any) => (
   <div className="relative mb-8 group">
       <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
@@ -131,6 +137,9 @@ export default function AdminDashboardClient() {
   const [searchCustomer, setSearchCustomer] = useState('');
   const [searchInquiry, setSearchInquiry] = useState('');
   const [searchTour, setSearchTour] = useState('');
+  // Филтри в „Оферти“: държава и месец на отпътуване (YYYY-MM)
+  const [tourCountryFilter, setTourCountryFilter] = useState('');
+  const [tourMonthFilter, setTourMonthFilter] = useState('');
   const [searchBlog, setSearchBlog] = useState('');
 
   const [loading, setLoading] = useState(true);
@@ -480,6 +489,12 @@ export default function AdminDashboardClient() {
     // в архива и по миналите дати (там активните са изчистени)
     .filter((t: any) => tourMatchesSearch(t, searchTour, activeTab === 'archived'))
     .filter((t: any) => {
+        if (activeTab !== 'tours') return true;
+        if (tourCountryFilter && !tourCountryList(t).includes(tourCountryFilter)) return false;
+        if (tourMonthFilter && !normalizeTourDates([...(t.dates || []), t.date]).some(d => d.startsWith(tourMonthFilter))) return false;
+        return true;
+    })
+    .filter((t: any) => {
         if (activeTab === 'tours') return t.status === 'public';
         if (activeTab === 'archived') {
             if (archivedSubTab === 'archived') return t.status === 'archived';
@@ -488,6 +503,14 @@ export default function AdminDashboardClient() {
         }
         return false;
     });
+
+  // Възможните стойности на филтрите — само от публичните оферти; месеците от днес нататък
+  const publicTours = allTours.filter((t: any) => t.status === 'public');
+  const tourCountryOptions = [...new Set(publicTours.flatMap(tourCountryList))].sort((a, b) => a.localeCompare(b, 'bg'));
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const tourMonthOptions = [...new Set(publicTours.flatMap((t: any) => normalizeTourDates([...(t.dates || []), t.date]).map(d => d.slice(0, 7))))]
+    .filter(m => m >= thisMonth)
+    .sort();
 
   const stats = {
     activeTours: allTours.filter((t: any) => t.status === 'public').length,
@@ -1092,7 +1115,13 @@ export default function AdminDashboardClient() {
                 ))}
             </nav>
           </div>
-          <button onClick={handleLogout} className="flex items-center gap-4 px-6 py-4 text-red-400 hover:text-red-300 mt-10 font-bold uppercase text-[10px] tracking-widest"><LogOut size={18} /> Изход</button>
+          <div className="mt-10 space-y-1">
+            {/* Публичният сайт в нов раздел — админът остава отворен */}
+            <a href="/" target="_blank" rel="noopener" className="flex items-center gap-4 px-6 py-4 rounded-2xl border border-brand-gold/30 text-brand-gold hover:bg-brand-gold hover:text-brand-dark transition-all font-bold uppercase text-[10px] tracking-widest">
+              <ExternalLink size={18} /> Виж сайта
+            </a>
+            <button onClick={handleLogout} className="flex items-center gap-4 px-6 py-4 text-red-400 hover:text-red-300 font-bold uppercase text-[10px] tracking-widest"><LogOut size={18} /> Изход</button>
+          </div>
       </aside>
       
       <main className="flex-grow p-4 md:p-8 lg:p-12 w-full overflow-hidden">
@@ -1183,6 +1212,25 @@ export default function AdminDashboardClient() {
         {activeTab === 'tours' && (
             <div className="space-y-6 animate-in fade-in">
                 <SearchBar value={searchTour} onChange={setSearchTour} placeholder="Търси по дума от заглавието, държава или дата (напр. Япония, 27.11, ноември)..." />
+                {/* Филтри по държава и месец на отпътуване */}
+                <div className="-mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                    <select value={tourCountryFilter} onChange={e => setTourCountryFilter(e.target.value)} aria-label="Филтър по държава"
+                        className="px-5 py-3 rounded-2xl bg-white shadow-sm border border-gray-100 text-sm font-bold text-brand-dark outline-none focus:ring-2 focus:ring-brand-gold/20">
+                        <option value="">Всички държави</option>
+                        {tourCountryOptions.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <select value={tourMonthFilter} onChange={e => setTourMonthFilter(e.target.value)} aria-label="Филтър по месец"
+                        className="px-5 py-3 rounded-2xl bg-white shadow-sm border border-gray-100 text-sm font-bold text-brand-dark outline-none focus:ring-2 focus:ring-brand-gold/20">
+                        <option value="">Всички месеци</option>
+                        {tourMonthOptions.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
+                    </select>
+                    {(tourCountryFilter || tourMonthFilter) && (
+                        <button type="button" onClick={() => { setTourCountryFilter(''); setTourMonthFilter(''); }} className="text-xs font-bold text-blue-600 hover:underline">
+                            Изчисти филтрите
+                        </button>
+                    )}
+                    <span className="sm:ml-auto text-xs font-bold text-gray-400">{filteredTours.length} оферти</span>
+                </div>
                 <div className="space-y-4">
                     {filteredTours.map((tour: any) => (
                         <div key={tour.id} className="bg-white p-6 rounded-[2.5rem] shadow-sm border border-brand-gold/5 flex flex-col md:flex-row items-center gap-6 hover:shadow-xl transition-all">
@@ -1196,6 +1244,9 @@ export default function AdminDashboardClient() {
                             <div className="flex-grow">
                                 <h3 className="font-bold text-brand-dark leading-tight">{tour.title}</h3>
                                 <p className="text-xs text-gray-400 mt-1">{Array.isArray(tour.country) ? tour.country.join(', ') : tour.country} • {formatPrice(tour.price)}</p>
+                                {comboKind(tour.roomCombo) && (
+                                    <span className="mt-1.5 inline-block rounded-lg bg-brand-dark px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">{roomComboLabel(tour.roomCombo)}</span>
+                                )}
                                 <TourDatesLine dates={normalizeTourDates([...(tour.dates || []), tour.date])} query={searchTour} />
                             </div>
                             <div className="flex gap-2">

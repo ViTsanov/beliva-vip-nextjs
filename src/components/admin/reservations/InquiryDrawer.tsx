@@ -112,7 +112,11 @@ export default function InquiryDrawer({ inq, tour, operator, pdfUrl, actions, on
             <CopyButton text={contactText(inq)} label="Копирай контакта" showLabel />
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="font-bold text-brand-dark">{inq.tourTitle || 'Общо запитване'}</span>
+            {tour ? (
+              <a href={`/tour/${encodeURIComponent(tour.tourId || tour.slug || tour.id)}`} target="_blank" rel="noopener" title="Отвори екскурзията в нов раздел" className="font-bold text-brand-dark hover:text-brand-gold underline decoration-gray-200 underline-offset-4">{inq.tourTitle || tour.title}</a>
+            ) : (
+              <span className="font-bold text-brand-dark">{inq.tourTitle || 'Общо запитване'}</span>
+            )}
             <span className="inline-flex items-center gap-1 text-gray-500"><Calendar size={14} className="text-brand-gold" />{inq.tourDate || 'без дата'}</span>
             {tour?.operator && <span className="inline-flex items-center gap-1 text-gray-500"><Building2 size={14} />{tour.operator}</span>}
             {inq.status !== 'paid' && inq.status !== 'cancelled' && (

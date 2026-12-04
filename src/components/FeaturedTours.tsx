@@ -12,6 +12,7 @@ import { hasActivePromo } from "@/lib/promo";
 import { isOperatorHotlink } from "@/lib/operatorImageDomains";
 import { useFavoriteTours } from "@/lib/favoriteTours";
 import { PalmSilhouette } from "@/components/decor/TravelDecor";
+import { comboKind, roomComboLabel } from "@/lib/tourLabels";
 
 interface FeaturedToursProps {
   tours: ITour[];
@@ -214,6 +215,12 @@ function FeaturedCard({ tour, isTopPick, todayStr, priority }: { tour: ITour; is
               ✦ Топ избор
             </span>
           )}
+          {/* „Мъж/Жена за комбинация“ — на мястото на „Оформяща група“ */}
+          {comboKind(tour.roomCombo) && (
+            <span className="rounded-full border border-brand-gold/40 bg-brand-dark px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white">
+              <span className="text-brand-gold" aria-hidden="true">●</span> {roomComboLabel(tour.roomCombo)}
+            </span>
+          )}
           {tour.groupStatus === "confirmed" && <Badge variant="groupStatus" />}
           {tour.groupStatus === "last-places" && (
             <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white">
@@ -221,7 +228,7 @@ function FeaturedCard({ tour, isTopPick, todayStr, priority }: { tour: ITour; is
               {tour.spotsLeft ? `Остават ${tour.spotsLeft} ${tour.spotsLeft === 1 ? "място" : "места"}` : "Последни места"}
             </span>
           )}
-          {tour.groupStatus === "active" && (
+          {tour.groupStatus === "active" && !comboKind(tour.roomCombo) && (
             <span className="rounded-full bg-brand-gold px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-brand-dark">
               Оформяща група
             </span>
