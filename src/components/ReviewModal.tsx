@@ -2,8 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { X, AlertCircle, Loader2, Star } from 'lucide-react';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/lib/firebase'; // 👈 Next.js import
+import { submitSiteReview } from '@/app/reviews/actions';
 import { useBackToClose } from '@/lib/hooks/useBackToClose';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
 import ReviewStamp, { REVIEW_AVATARS } from '@/components/reviews/ReviewStamp';
@@ -39,6 +38,8 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
   });
   const [hoverRating, setHoverRating] = useState(0);
   const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+  const [errorText, setErrorText] = useState('');
+  const [website, setWebsite] = useState(''); // поле-капан за ботове (скрито)
 
   // Плаващите бутони (чат, „нагоре“, бисквитки) се скриват, докато прозорецът е отворен (globals.css)
   useEffect(() => {
@@ -57,18 +58,19 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
     e.preventDefault();
     setStatus('submitting');
 
+    // Записва се на сървъра (app/reviews/actions.ts): правилата на Firestore не позволяват на посетител да пише
+    // в reviews директно от браузъра — точно затова отзивите „не се публикуваха“.
     try {
-      await addDoc(collection(db, "reviews"), {
-        ...formData,
-        name: formData.name.trim(),
-        destination: formData.destination.trim(),
-        text: formData.text.trim(),
-        isVisible: true,
-        createdAt: serverTimestamp(),
-      });
-      setStatus('success');
+      const result = await submitSiteReview({ ...formData, website });
+      if (result.success) {
+        setStatus('success');
+      } else {
+        setErrorText(result.error);
+        setStatus('error');
+      }
     } catch (error) {
-      console.error("Грешка:", error);
+      console.error('Грешка при изпращане на отзив:', error);
+      setErrorText('');
       setStatus('error');
     }
   };
@@ -148,6 +150,13 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="overflow-y-auto overscroll-contain px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5">
+            {/* Капан за ботове: човек не го вижда и не стига до него с Tab */}
+            <div aria-hidden="true" className="pointer-events-none absolute h-0 w-0 overflow-hidden opacity-0">
+              <label>
+                Уебсайт
+                <input type="text" tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} />
+              </label>
+            </div>
             {/* МАРКИТЕ — картинката до името */}
             <fieldset>
               <legend className={labelClass}>Картинка до името ви</legend>
@@ -254,6 +263,7 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
                 id={`${uid}-text`}
                 required
                 rows={5}
+                minLength={10}
                 maxLength={TEXT_MAX}
                 placeholder="Какво ви остана в спомените — места, хора, групата, Поли…"
                 className={`${fieldClass} resize-none py-3 leading-relaxed`}
@@ -265,7 +275,7 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
             {status === 'error' && (
               <div role="alert" className="mt-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-[14px] text-red-700">
                 <AlertCircle size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
-                <p>Отзивът не се публикува. Проверете връзката с интернет и натиснете „Публикувай отзива“ отново.</p>
+                <p>{errorText || 'Отзивът не се публикува. Проверете връзката с интернет и натиснете „Публикувай отзива“ отново.'}</p>
               </div>
             )}
 
