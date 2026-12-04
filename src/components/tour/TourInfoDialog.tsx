@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useBackToClose } from '@/lib/hooks/useBackToClose';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
+import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 
 // Общият прозорец за детайлите на тура: „Какво включва“, „Допълнителни екскурзии“, „Полети“, „Документи“.
 // Същото поведение като „Запитване“ (InquiryDialog): на телефон излиза отдолу като лист (палецът стига всичко),
@@ -41,6 +43,7 @@ export default function TourInfoDialog({ open, onClose, icon, tone = 'gold', eye
 
   useBackToClose(open, onClose);
   useScrollLock(open);
+  const backdrop = useBackdropClose(onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -55,7 +58,8 @@ export default function TourInfoDialog({ open, onClose, icon, tone = 'gold', eye
     };
   }, [open]);
 
-  if (!open) return null;
+  // Само в браузъра (портал към document.body) — прозорецът се отваря след клик, на сървъра никога не е отворен
+  if (!open || typeof document === 'undefined') return null;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
@@ -77,9 +81,12 @@ export default function TourInfoDialog({ open, onClose, icon, tone = 'gold', eye
     }
   };
 
-  return (
+  // Порталът е задължителен: прозорецът се рендерира вътре в съдържанието на тура, а там родителят е с
+  // space-y-10 (margin-top: 2.5rem на всяко дете). Margin важи и за position: fixed — затова на телефон целият
+  // лист беше изместен 40px надолу и бутонът „Изпрати запитване“ излизаше наполовина под екрана.
+  return createPortal(
     <>
-      <div aria-hidden="true" className="dialog-backdrop-in fixed inset-x-0 top-0 z-[300] h-[100lvh] bg-brand-dark/60" onMouseDown={onClose} />
+      <div aria-hidden="true" className="dialog-backdrop-in fixed inset-x-0 top-0 z-[300] h-[100lvh] bg-brand-dark/60" {...backdrop} />
       <div className="pointer-events-none fixed inset-x-0 top-0 z-[301] flex h-[100dvh] items-end justify-center sm:items-center sm:p-4">
         <div
           ref={panelRef}
@@ -124,6 +131,7 @@ export default function TourInfoDialog({ open, onClose, icon, tone = 'gold', eye
           )}
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

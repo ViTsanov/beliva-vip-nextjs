@@ -43,8 +43,11 @@ export default function Navbar() {
     const handleScroll = () => {
       if (!ticking) {
         requestAnimationFrame(() => {
-          setScrolled(window.scrollY > 50);
           ticking = false;
+          // Отворен прозорец (отзив, запитване, филтри…) е закрепил страницата и scrollY е 0 — менюто запазва
+          // вида си (бял фон, тъмни букви), вместо да стане прозрачно над съдържанието (useScrollLock.ts)
+          if (document.documentElement.dataset.scrollLocked) return;
+          setScrolled(window.scrollY > 50);
         });
         ticking = true;
       }
@@ -88,6 +91,7 @@ export default function Navbar() {
   useEffect(() => {
     if (isOpen) {
       const scrollY = window.scrollY;
+      document.documentElement.dataset.scrollLocked = '1'; // менюто да не става прозрачно (виж handleScroll)
       document.body.style.position = 'fixed';
       document.body.style.top = `-${scrollY}px`;
       document.body.style.left = '0';
@@ -101,8 +105,9 @@ export default function Navbar() {
         document.body.style.overflow = '';
         // Затваряне с линк към друга страница: НЕ връщаме старата позиция — иначе тя се надпреварва със
         // скрола към върха на новата страница и понякога тя се отваря по средата (напр. на формата в Контакти)
-        if (isModalNavigationPending()) return;
-        window.scrollTo({ top: scrollY, behavior: 'instant' });
+        if (!isModalNavigationPending()) window.scrollTo({ top: scrollY, behavior: 'instant' });
+        delete document.documentElement.dataset.scrollLocked;
+        window.dispatchEvent(new Event('scroll')); // менюто да прецени наново (напр. нова страница най-горе)
       };
     }
   }, [isOpen]);
@@ -190,6 +195,7 @@ export default function Navbar() {
             <Link href="/" onClick={handleNavClick} aria-current={pathname === '/' ? 'page' : undefined} className="hover:text-brand-gold transition-colors">Начало</Link>
             <Link href="/destinations" onClick={handleNavClick} aria-current={pathname?.startsWith('/destinations') ? 'page' : undefined} className="hover:text-brand-gold transition-colors">Дестинации</Link>
             <Link href="/about-us" onClick={handleNavClick} aria-current={pathname === '/about-us' ? 'page' : undefined} className="hover:text-brand-gold transition-colors">За нас</Link>
+            <Link href="/reviews" onClick={handleNavClick} aria-current={pathname === '/reviews' ? 'page' : undefined} className="hover:text-brand-gold transition-colors">Отзиви</Link>
             <Link href="/blog" onClick={handleNavClick} aria-current={pathname === '/blog' ? 'page' : undefined} className="hover:text-brand-gold transition-colors">Блог</Link>
             <Link href="/contacts" onClick={handleNavClick} aria-current={pathname === '/contacts' ? 'page' : undefined} className="hover:text-brand-gold transition-colors">Контакти</Link>
 
@@ -319,6 +325,7 @@ export default function Navbar() {
               <Link href="/" onClick={() => setIsOpen(false)} aria-current={pathname === '/' ? 'page' : undefined} className="text-2xl font-bold text-brand-dark hover:text-brand-gold transition-colors">Начало</Link>
               <Link href="/destinations" onClick={() => setIsOpen(false)} aria-current={pathname?.startsWith('/destinations') ? 'page' : undefined} className="text-2xl font-bold text-brand-dark hover:text-brand-gold transition-colors">Дестинации</Link>
               <Link href="/about-us" onClick={() => setIsOpen(false)} aria-current={pathname === '/about-us' ? 'page' : undefined} className="text-2xl font-bold text-brand-dark hover:text-brand-gold transition-colors">За нас</Link>
+              <Link href="/reviews" onClick={() => setIsOpen(false)} aria-current={pathname === '/reviews' ? 'page' : undefined} className="text-2xl font-bold text-brand-dark hover:text-brand-gold transition-colors">Отзиви</Link>
               <Link href="/blog" onClick={() => setIsOpen(false)} aria-current={pathname === '/blog' ? 'page' : undefined} className="text-2xl font-bold text-brand-dark hover:text-brand-gold transition-colors">Блог</Link>
               <Link href="/contacts" onClick={() => setIsOpen(false)} aria-current={pathname === '/contacts' ? 'page' : undefined} className="text-2xl font-bold text-brand-dark hover:text-brand-gold transition-colors">Контакти</Link>
               <Link href="/sitemaps" onClick={() => setIsOpen(false)} aria-current={pathname === '/sitemaps' ? 'page' : undefined} className="text-2xl font-bold text-brand-dark hover:text-brand-gold transition-colors flex items-center gap-2">

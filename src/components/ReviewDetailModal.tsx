@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import { X, MapPin, Star } from 'lucide-react';
 import { useBackToClose } from '@/lib/hooks/useBackToClose';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
+import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import ReviewStamp from '@/components/reviews/ReviewStamp';
 
 // Целият текст на един отзив. Същата обвивка като формата за отзив: на телефон излиза отдолу, на по-широк
@@ -12,6 +13,7 @@ export default function ReviewDetailModal({ review, onClose }: { review: any, on
   // Hook-овете трябва да са ПРЕДИ ранното връщане. Активни са само когато има избрано ревю.
   useBackToClose(!!review, onClose);
   useScrollLock(!!review);
+  const backdrop = useBackdropClose(onClose);
 
   const uid = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -31,7 +33,7 @@ export default function ReviewDetailModal({ review, onClose }: { review: any, on
   return (
     <div
       className="dialog-backdrop-in fixed inset-0 z-[300] flex items-end justify-center bg-brand-dark/60 sm:items-center sm:p-4"
-      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+      {...backdrop}
     >
       <div
         ref={panelRef}

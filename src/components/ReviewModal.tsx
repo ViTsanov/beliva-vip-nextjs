@@ -5,6 +5,7 @@ import { X, AlertCircle, Loader2, Star } from 'lucide-react';
 import { submitSiteReview } from '@/app/reviews/actions';
 import { useBackToClose } from '@/lib/hooks/useBackToClose';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
+import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 import ReviewStamp, { REVIEW_AVATARS } from '@/components/reviews/ReviewStamp';
 
 interface ReviewModalProps {
@@ -53,6 +54,8 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
     setFormData(prev => ({ ...prev, [key]: value }));
 
   const isDirty = !!(formData.name.trim() || formData.destination.trim() || formData.text.trim());
+  // Докосване по тъмния фон затваря — само докато нищо не е написано (за да не се губи текст)
+  const backdrop = useBackdropClose(onClose, !isDirty && status !== 'submitting');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +107,7 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
   return (
     <div
       className="dialog-backdrop-in fixed inset-0 z-[300] flex items-end justify-center bg-brand-dark/60 sm:items-center sm:p-4"
-      onMouseDown={e => { if (e.target === e.currentTarget && !isDirty && status !== 'submitting') onClose(); }}
+      {...backdrop}
     >
       <div
         ref={panelRef}

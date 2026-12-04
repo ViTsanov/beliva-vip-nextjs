@@ -7,6 +7,7 @@ import type { InquiryInput } from '@/lib/sendInquiry';
 import { COMPANY_INFO } from '@/lib/companyInfo';
 import { useBackToClose } from '@/lib/hooks/useBackToClose';
 import { useScrollLock } from '@/lib/hooks/useScrollLock';
+import { useBackdropClose } from '@/lib/hooks/useBackdropClose';
 
 interface InquiryDialogProps {
   open: boolean;
@@ -26,6 +27,7 @@ export default function InquiryDialog({ open, onClose, defaultTourSlug, defaultC
 
   useBackToClose(open, onClose);
   useScrollLock(open);
+  const backdrop = useBackdropClose(onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -93,7 +95,7 @@ export default function InquiryDialog({ open, onClose, defaultTourSlug, defaultC
     <div
       aria-hidden="true"
       className="dialog-backdrop-in fixed inset-x-0 top-0 z-[300] h-[100lvh] bg-brand-dark/60"
-      onMouseDown={onClose}
+      {...backdrop}
     />
     {/* Рамката, в която стои листът: на телефон точно видимото над клавиатурата (visibleArea), иначе цял екран.
         Тя е „прозрачна“ за кликове — минават до затъмнението; кликва се само самият лист. */}
