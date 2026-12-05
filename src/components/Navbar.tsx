@@ -9,7 +9,8 @@ import { logoutAction } from '@/app/actions/auth';
 import NavbarSearch from './NavbarSearch';
 import InquiryDialog from './inquiry/InquiryDialog';
 import { readFavoriteCountries } from '@/lib/favoriteCountries';
-import { useBackToClose, isModalNavigationPending } from '@/lib/hooks/useBackToClose';
+import { useBackToClose } from '@/lib/hooks/useBackToClose';
+import { useScrollLock } from '@/lib/hooks/useScrollLock';
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -87,30 +88,9 @@ export default function Navbar() {
   // Прозрачно меню над тъмния герой: началната, /destinations (атласът) и страницата на всяка държава
   const overHero = pathname === '/' || /^\/destinations(\/[^/]+)?\/?$/.test(pathname || '');
 
-  // Lock body scroll on iOS Safari (overflow:hidden alone doesn't prevent rubber-band scroll behind fixed overlay)
-  useEffect(() => {
-    if (isOpen) {
-      const scrollY = window.scrollY;
-      document.documentElement.dataset.scrollLocked = '1'; // менюто да не става прозрачно (виж handleScroll)
-      document.body.style.position = 'fixed';
-      document.body.style.top = `-${scrollY}px`;
-      document.body.style.left = '0';
-      document.body.style.right = '0';
-      document.body.style.overflow = 'hidden';
-      return () => {
-        document.body.style.position = '';
-        document.body.style.top = '';
-        document.body.style.left = '';
-        document.body.style.right = '';
-        document.body.style.overflow = '';
-        // Затваряне с линк към друга страница: НЕ връщаме старата позиция — иначе тя се надпреварва със
-        // скрола към върха на новата страница и понякога тя се отваря по средата (напр. на формата в Контакти)
-        if (!isModalNavigationPending()) window.scrollTo({ top: scrollY, behavior: 'instant' });
-        delete document.documentElement.dataset.scrollLocked;
-        window.dispatchEvent(new Event('scroll')); // менюто да прецени наново (напр. нова страница най-горе)
-      };
-    }
-  }, [isOpen]);
+  // Докато мобилното меню е отворено, страницата отдолу не се скролва (общото заключване — useScrollLock.ts;
+  // без закрепване на <body>, което на дълга страница сриваше Safari на iPhone)
+  useScrollLock(isOpen);
 
   // Клик по връзка в менюто: към ДРУГА страница — само затваряме менюто (новата страница сама започва най-горе,
   // а текущата запазва позицията си за Назад). Скролът към върха е само при клик към страницата, на която вече сме.

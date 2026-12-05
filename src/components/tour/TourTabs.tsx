@@ -424,26 +424,34 @@ export default function TourTabs({ tour, galleryImages, galleryCaptions, onImage
                   const dayNum = day.day || activeDay + 1;
                   const content = day.content || day.desc || '';
                   return (
-                    <div className="flex gap-7 md:gap-10">
-                      {/* Large day number */}
-                      <div className="flex flex-col items-center shrink-0 pt-1">
-                        <div className="w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-brand-gold flex items-center justify-center shadow-lg shadow-brand-gold/25">
-                          <span className="font-serif font-bold text-brand-dark text-2xl md:text-3xl leading-none">{dayNum}</span>
+                    <div className="md:flex md:gap-10">
+                      {/* Голям номер на деня с вертикална линия — само на по-широк екран. На телефон номерът е до
+                          заглавието, а текстът е на цялата ширина (колоната отляво стоеше празна под номера и
+                          текстът ставаше тесен и много дълъг). */}
+                      <div className="hidden md:flex flex-col items-center shrink-0 pt-1">
+                        <div className="w-16 h-16 rounded-2xl bg-brand-gold flex items-center justify-center shadow-lg shadow-brand-gold/25">
+                          <span className="font-serif font-bold text-brand-dark text-3xl leading-none">{dayNum}</span>
                         </div>
-                        {/* Vertical connector */}
-                        <div className="w-px flex-1 bg-brand-gold/20 mt-3 hidden md:block" style={{ minHeight: 40 }} />
+                        <div className="w-px flex-1 bg-brand-gold/20 mt-3" style={{ minHeight: 40 }} />
                       </div>
 
                       {/* Content */}
                       <div className="flex-1 min-w-0">
-                        <span className="text-brand-gold text-[9px] font-black uppercase tracking-[0.3em] block mb-1">
-                          Ден {dayNum} от {programData.length}
-                        </span>
-                        <h3 className="text-2xl md:text-3xl font-serif italic text-brand-dark leading-tight mb-5">
-                          {day.title}
-                        </h3>
-                        <div className="h-px bg-brand-gold/20 mb-5" />
-                        <p className="text-gray-600 leading-8 text-[16px] font-light whitespace-pre-line">
+                        <div className="flex items-center gap-4 mb-4 md:mb-5 md:block">
+                          <div className="md:hidden w-12 h-12 shrink-0 rounded-2xl bg-brand-gold flex items-center justify-center shadow-md shadow-brand-gold/25" aria-hidden="true">
+                            <span className="font-serif font-bold text-brand-dark text-xl leading-none">{dayNum}</span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-brand-gold text-[9px] font-black uppercase tracking-[0.3em] block mb-1">
+                              Ден {dayNum} от {programData.length}
+                            </span>
+                            <h3 className="text-[22px] md:text-3xl font-serif italic text-brand-dark leading-tight">
+                              {day.title}
+                            </h3>
+                          </div>
+                        </div>
+                        <div className="h-px bg-brand-gold/20 mb-4 md:mb-5" />
+                        <p className="text-gray-600 leading-7 md:leading-8 text-[16px] font-light whitespace-pre-line">
                           {/* [*N] в текста → звездичка с цената на допълнителната екскурзия */}
                           {splitByExtras(content, extras).map((part, i) =>
                             'extra' in part ? <ExtraStar key={i} extra={part.extra} /> : <span key={i}>{part.text}</span>
