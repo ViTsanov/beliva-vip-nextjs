@@ -11,7 +11,8 @@ import { getAdminDb } from '@/lib/firebaseAdmin';
 // публикува“. Тук записваме през Admin SDK (както /feedback/[tripId]/actions.ts) и сами проверяваме данните,
 // вместо да отваряме колекцията за писане от целия интернет.
 
-const AVATARS = new Set(['none', 'man', 'woman', 'family']); // = REVIEW_AVATARS в components/reviews/ReviewStamp.tsx
+// = REVIEW_AVATARS в components/reviews/ReviewStamp.tsx (при нов портрет добави id-то и тук)
+const AVATARS = new Set(['none', 'man', 'woman', 'family', 'couple', 'traveler', 'traveler-woman', 'grandpa', 'grandma']);
 const NAME_MAX = 60;
 const DESTINATION_MAX = 80;
 const TEXT_MIN = 10;

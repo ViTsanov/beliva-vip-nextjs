@@ -163,11 +163,11 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
             {/* МАРКИТЕ — картинката до името */}
             <fieldset>
               <legend className={labelClass}>Картинка до името ви</legend>
-              <div className="mt-1 grid grid-cols-4 gap-2 sm:gap-3">
+              <div className="mt-1 grid grid-cols-5 gap-x-1.5 gap-y-3 sm:gap-x-3">
                 {REVIEW_AVATARS.map(avatar => {
                   const selected = formData.avatarId === avatar.id;
                   return (
-                    <label key={avatar.id} className="group flex cursor-pointer flex-col items-center gap-2">
+                    <label key={avatar.id} className="group flex cursor-pointer flex-col items-center gap-1.5">
                       <input
                         type="radio"
                         name={`${uid}-avatar`}
@@ -178,13 +178,13 @@ export default function ReviewModal({ onClose }: ReviewModalProps) {
                         className="peer sr-only"
                       />
                       <span
-                        className={`block w-full max-w-[88px] rounded-md p-1 transition-transform duration-150 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-brand-dark ${
-                          selected ? '-rotate-2' : 'group-hover:-translate-y-0.5'
+                        className={`block w-full max-w-[68px] rounded-full p-0.5 transition-transform duration-150 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-brand-dark ${
+                          selected ? 'scale-105 ring-2 ring-brand-gold' : 'group-hover:-translate-y-0.5'
                         }`}
                       >
                         <ReviewStamp avatarId={avatar.id} name={formData.name} postmarked={selected} />
                       </span>
-                      <span className={`text-[12px] leading-none ${selected ? 'font-semibold text-brand-dark' : 'text-slate-500'}`}>
+                      <span className={`text-center text-[11px] leading-tight ${selected ? 'font-semibold text-brand-dark' : 'text-slate-500'}`}>
                         {avatar.label}
                       </span>
                     </label>
